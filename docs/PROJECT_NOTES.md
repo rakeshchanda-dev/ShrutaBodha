@@ -1,6 +1,6 @@
 # ShrutaBodha: Project Notes
 
-Last updated: 2026-11-24
+Last updated: 2026-11-29
 
 ## 1. What this is
 A learning project built from scratch. A video-to-knowledge app: upload a video, transcribe it, chunk and embed the transcript, then ask questions about it through a RAG chatbot.
@@ -11,7 +11,7 @@ The detailed original idea, data model and API ideas live in `ShrutaBodha_From_S
 - Spring Boot topics that come up in interviews
 - LLD: SOLID, design patterns implemented in real code, clean code
 - HLD: architecture, queues, scaling, failure handling
-- Unit testing (JUnit 5, Mockito, JaCoCo)
+- Unit testing, written alongside every feature (JUnit 6 via Spring Boot 4, Mockito, AssertJ, JaCoCo) (D16)
 - AI integration: Python worker, RAG, possibly LangGraph later
 - Deployment to a free cloud tier, then performance testing
 
@@ -73,7 +73,7 @@ The detailed original idea, data model and API ideas live in `ShrutaBodha_From_S
 1. Foundation: GitHub repo, README, `.gitignore`, `.env.example`, Spring Boot skeleton, `docker-compose.yml` with Postgres and pgvector
 2. Core backend: `Video` entity, repository, upload API, validation, exception handling, Flyway, status endpoint
 3. LLD in code: State (video status lifecycle), Strategy (storage, transcription, LLM), Factory/Builder (DTOs, messages), Template Method (processing pipeline), SOLID throughout
-4. Unit tests: JUnit 5, Mockito, JaCoCo
+4. Testing deep dive: JaCoCo coverage report and threshold, parameterized tests, test data builders, cleaning up tests. (Unit tests themselves are written in every phase from Phase 1, see D16.)
 5. Messaging: RabbitMQ producer, Python consumer, retries, idempotency
 6. Python worker: audio extraction, Whisper, chunking with timestamps, embeddings
 7. RAG: retrieval, then LLM, then FastAPI endpoint and Spring Boot chat endpoint
@@ -84,9 +84,11 @@ The detailed original idea, data model and API ideas live in `ShrutaBodha_From_S
 
 Phases 1 to 4 need only Spring Boot and Postgres.
 
+From Phase 1 on, every feature ships with its tests (D16, rule 8c).
+
 ## 8. How each session works
 1. Design first: short LLD or HLD discussion with a diagram and trade-offs
-2. I write the code (IntelliJ for Java, VS Code for the rest), then Claude reviews it
+2. I write the code **and its unit tests** (IntelliJ for Java, VS Code for the rest), run `mvnw test`, then Claude reviews both
 3. Claude explains the why behind each decision and the interview angle
 4. End with a short interview-style quiz
 5. Update the context files (PROGRESS.md, DECISIONS.md, PROJECT_NOTES.md, INTERVIEW_PREP.md) in **both** places (see 8b), then commit to Git
@@ -107,6 +109,16 @@ Phases 1 to 4 need only Spring Boot and Postgres.
 - If the repo folder isn't connected to the chat, Claude updates the Project copy and says the repo mirror needs syncing next time the folder is connected.
 - If the user edits a repo copy by hand, tell Claude so it can copy the change back to the Project.
 - Note: the Project's doc list shows each file's *created* date, not when it was last edited, so an updated file can look old there.
+
+## 8c. Rule: tests are part of every feature (D16)
+- **Done means:** code + tests + `mvnw test` green. A feature without tests isn't finished.
+- **Which kind of test:**
+  - Plain unit tests (JUnit + Mockito, no Spring context) for services, domain logic and anything with branches. Fast, the bulk of the suite.
+  - Slice tests for the edges: `@WebMvcTest` for controllers (HTTP mapping, validation, error responses), `@DataJpaTest` for repositories with custom queries.
+  - `@SpringBootTest` (whole app) sparingly. The generated `contextLoads` test is one, and it needs Postgres running.
+- **Style:** AssertJ assertions, test names that state the behaviour (`returnsNotFoundWhenVideoMissing`), Arrange / Act / Assert.
+- **Claude's part:** design each feature with its tests in mind, review tests as strictly as code, and add a testing Q&A to INTERVIEW_PREP.md when a new technique comes up.
+- **Open question (decide in Phase 2):** repository tests need real Postgres (pgvector, Flyway V1 runs `CREATE EXTENSION vector`), so no H2. Either point `@DataJpaTest` at the local Docker Postgres or bring Testcontainers forward from Phase 11.
 
 ## 9. Out of scope for now
 - Load and performance testing (phase 11)

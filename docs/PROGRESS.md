@@ -1,9 +1,9 @@
 # ShrutaBodha: Progress
 
-Last updated: 2026-11-24
+Last updated: 2026-11-29
 
 ## Current phase
-Phase 0 → Phase 1 foundation: Postgres + pgvector in Docker, app connected
+Phase 1: Spring Boot skeleton and project structure (lesson starting)
 
 ## Done
 - [x] Reviewed the ChatGPT blueprint and agreed the revised plan (see PROJECT_NOTES.md)
@@ -31,11 +31,18 @@ Phase 0 → Phase 1 foundation: Postgres + pgvector in Docker, app connected
 - [x] First Flyway migration `V1__enable_pgvector.sql`
 - [x] `docker compose up -d` works: `shrutabodha-postgres` healthy on 5433 (2026-11-23)
 - [x] First app run failed with password auth error. Suspected `wslrelay.exe` (red herring); real cause: `.env` not loaded because IntelliJ's working dir was the repo root. Fixed by importing both `.env` and `../.env` (D13)
-- [ ] Run `BackendApplication`, confirm Flyway applied V1 and `vector` extension exists (`\dx`)
+- [x] `.env` fix committed and pushed as `1df0d98` (2026-11-24)
+- [x] `BackendApplication` runs: Hikari connects to `127.0.0.1:5434/shrutadb`, Flyway reports schema at version 1 ("up to date", V1 applied on an earlier run), Hibernate `validate` passes, Tomcat on 8080 (2026-11-24)
+- [x] `logs/` and `*.log` added to `.gitignore` (a run log had been staged by accident)
 - [x] First commit `cfafdc1` pushed to GitHub (2026-11-23)
 
 ## Next
-- [ ] Phase 1 lesson: Spring Boot skeleton and project structure
+- [x] Phase 1 lesson part 1: startup sequence from `main()` to "Started", `@SpringBootApplication`, conditional auto-configuration, package by layer vs by feature (2026-11-24)
+- [x] Removed `HELP.md` and `static/` (`templates/` still to delete)
+- [x] Actuator added: `/actuator/health` UP with `db`, `diskSpace`, liveness/readiness. Two bugs on the way: bare `spring-boot-actuator` library instead of the starter (404), and `management:` indented under `spring:` (details hidden) (2026-11-30)
+- [ ] `PingController` component-scan experiment **plus its tests** (plain unit test + `@WebMvcTest`) (D16)
+- [ ] Decide package structure (recommended: by feature) and record as D17
+- [ ] Commit pending doc changes (unstage `logs/log1` first)
 - [ ] Phase 2: `Video` entity, repository, upload API
 
 ## Open items
@@ -54,3 +61,7 @@ Phase 0 → Phase 1 foundation: Postgres + pgvector in Docker, app connected
 | 2026-11-23 | Postgres up | Config files reviewed (user `shrutauser`). Postgres + pgvector container healthy on 5433. First commit `cfafdc1` pushed; app run + Flyway check pending. Lessons: Docker CLI is a client and needs Docker Desktop's engine running; Git LF/CRLF warnings; `!` in double quotes in Git Bash. |
 | 2026-11-24 | New chat | Long setup chat closed. Next chat: run the app + Phase 1 lesson. Uncommitted: small INTERVIEW_PREP.md addition (commit with next change). |
 | 2026-11-24 | Run the app | IntelliJ hadn't imported Maven (fixed: Add as Maven Project). Password auth failure traced with netstat/tasklist to `wslrelay.exe` holding `[::1]:5433`. Port 5434 / `127.0.0.1` didn't help. Container log showed the login reached our Postgres, so the password Spring sent was wrong: `.env` was silently skipped (working dir = repo root, `optional:` import). Fixed by importing `.env` from both folders. Lesson: test the hypothesis with evidence (server logs) before changing things. |
+| 2026-11-24 | Run the app (cont.) | App starts cleanly. Expected "Migrating schema..." lines were missing because V1 had already run; Flyway logged "Current version of schema public: 1 ... up to date". Lesson: the database (`flyway_schema_history`) is the source of truth, not the log. A run log in `logs/` got staged; unstaged and ignored. Next: Phase 1 lesson. |
+| 2026-11-24 | Phase 1 lesson | Startup sequence read from `log1`, `@SpringBootApplication` = configuration + component scan + auto-configuration, conditional auto-config, package by feature recommended (D17 pending). Task set: clean up, Actuator, PingController experiment. |
+| 2026-11-29 | Testing approach | Decided to write unit tests alongside every feature from Phase 1 (D16); Phase 4 becomes a testing deep dive. Testing rule added (PROJECT_NOTES 8c). Spring Boot 4 uses JUnit 6. |
+| 2026-11-30 | Actuator | 404 on `/actuator/health`: `spring-boot-actuator` (library, copied from mvnrepository with a version) has no auto-configuration; fixed with `spring-boot-starter-actuator`, no version. Then details missing: `management:` indented under `spring:`. Explained `@SpringBootApplication` (the main class's package is the anchor for component, entity and repository scanning) and what Actuator is for. |

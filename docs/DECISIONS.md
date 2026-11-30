@@ -40,6 +40,7 @@ Format: date, decision, why, alternatives, revisit when.
 - **Decision:** Unit tests (JUnit 5, Mockito, JaCoCo) from the start. Integration tests (Testcontainers) and load testing come in phase 11, after deployment to a free cloud tier.
 - **Why:** Keeps early phases light on the laptop.
 - **Note:** Free tiers are small, so results show relative bottlenecks, not production numbers.
+- **Update (2026-11-29):** unit tests now start in Phase 1 and come with every feature (D16). Phase 4 becomes a testing deep dive.
 
 ## D9. Java 21 (2026-11-21)
 - **Decision:** Use JDK 21 for the project. JDK 17 can stay installed.
@@ -80,3 +81,10 @@ Format: date, decision, why, alternatives, revisit when.
 ## D15. Interview prep file (2026-11-23)
 - **Decision:** Keep one revision file, `docs/INTERVIEW_PREP.md`, in the repo, organised by topic. Add Q&As whenever a topic with an interview angle comes up (rule in PROJECT_NOTES.md section 8a).
 - **Why:** Turns everything learned while building into revision material in one place.
+
+## D16. Tests written alongside every feature (2026-11-29)
+- **Decision:** From Phase 1 on, each feature is built together with its unit tests. "Done" means code + tests + a green `mvnw test`. Phase 4 changes from "write unit tests" to a testing deep dive (JaCoCo threshold, parameterized tests, test data builders). Rule details in PROJECT_NOTES.md section 8c.
+- **Why:** Learning unit testing is a goal in its own right. Tests written right after the code are easier to write, catch mistakes while the design is still cheap to change, and push towards testable design (constructor injection, small classes, interfaces), which supports the LLD goals. Tests saved for a later phase tend to be shallow and written to match whatever the code already does.
+- **Alternatives:** a separate testing phase (the original plan: tests come late and the code may be hard to test by then); strict TDD, test first (good practice, but slower while Spring itself is still new; can be tried per feature).
+- **Note:** Spring Boot 4 ships JUnit 6. The programming model is the same as JUnit 5 (Jupiter API).
+- **Revisit when:** tests slow the laptop noticeably (move slow ones to a separate Maven profile).

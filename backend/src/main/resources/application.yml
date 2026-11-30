@@ -11,3 +11,12 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,beans,conditions,mappings
+  endpoint:
+    health:
+      show-details: always

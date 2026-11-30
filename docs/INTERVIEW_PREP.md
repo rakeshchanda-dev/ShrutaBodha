@@ -14,7 +14,8 @@ Each answer is short enough to say out loud in an interview. "In this project" n
 6. [Docker and Docker Compose](#6-docker-and-docker-compose)
 7. [Git and configuration](#7-git-and-configuration)
 8. [Troubleshooting habits](#8-troubleshooting-habits)
-9. Later sections (added as we reach them): LLD and design patterns, Unit testing, Messaging (RabbitMQ), Security (Spring Security + JWT), System design (HLD), RAG and AI integration, Deployment and performance
+9. [Unit testing](#9-unit-testing)
+10. Later sections (added as we reach them): LLD and design patterns, Messaging (RabbitMQ), Security (Spring Security + JWT), System design (HLD), RAG and AI integration, Deployment and performance
 
 ---
 
@@ -32,7 +33,7 @@ A: Lightweight threads managed by the JVM instead of the OS. You can have millio
 
 **Q: How does Spring Boot handle configuration across environments?**
 A: Externalized configuration. Values come from `application.yml`, environment variables, command-line args and imported files, with a defined precedence order. Code reads them through placeholders like `${POSTGRES_PORT:5432}`, meaning "use the environment variable, or this default".
-*In this project:* `application.yml` imports `../.env` with `spring.config.import: optional:file:../.env[.properties]`, so Docker Compose and Spring Boot share one settings file.
+*In this project:* `application.yml` imports `.env` (from the working directory or one level up) with `spring.config.import: optional:file:.env[.properties],optional:file:../.env[.properties]`, so Docker Compose and Spring Boot share one settings file.
 
 **Q: What does `optional:` mean in `spring.config.import`, and what's the risk?**
 A: `optional:file:../.env[.properties]` imports the file if it exists and silently skips it if not, so the app still starts on machines without it. The risk: a wrong relative path fails silently. Relative paths resolve against the **working directory**, which differs between IntelliJ, `mvnw spring-boot:run` and a packaged jar. And Spring Boot's binder leaves unresolvable placeholders as literal text, so a missing `${POSTGRES_PASSWORD}` is sent as the string `${POSTGRES_PASSWORD}` instead of failing fast.
@@ -43,6 +44,24 @@ A: Open Session in View keeps the Hibernate session (and a DB connection) open f
 
 **Q: In what order do things start when the app boots with Flyway and JPA?**
 A: The datasource is created, Flyway runs pending migrations, then Hibernate initialises and (with `ddl-auto: validate`) checks the schema matches the entities. Then the web server starts.
+
+**Q: What does `@SpringBootApplication` do?**
+A: It combines three annotations. `@SpringBootConfiguration` marks the class as the app's main configuration (a `@Configuration` that can declare `@Bean`s; tests search upwards for it). `@ComponentScan` registers your own classes (`@Component`, `@Service`, `@Repository`, `@RestController`, `@Configuration`) found in that class's package and all sub-packages. `@EnableAutoConfiguration` adds Spring Boot's ready-made configurations, each guarded by conditions (class on the classpath, bean not already defined, property set). Your beans are registered first, so auto-configuration can back off where you've defined your own. The main class's **package** is the anchor for several scans: component scanning, JPA `@Entity` scanning and Spring Data repository scanning all start there and go downwards (the last two through `AutoConfigurationPackages`).
+*In this project:* `BackendApplication` sits in `com.shrutabodha.backend`, so every component, entity and repository must live under that package to be found.
+
+**Q: How does auto-configuration decide what to create, and how do you see its decisions?**
+A: Each library ships auto-configuration classes listed in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. Each one is guarded by `@ConditionalOnClass`, `@ConditionalOnMissingBean`, `@ConditionalOnProperty` and similar. To see what matched and why: start with `--debug` (prints the conditions evaluation report) or call Actuator's `/actuator/conditions` endpoint.
+
+**Q: What is a starter, and why not just add the library itself?**
+A: A starter is a dependency bundle: the library plus its auto-configuration plus commonly needed extras, with versions managed by the Spring Boot parent. The bare library only has the classes, so nothing gets wired. Spring Boot 4 split auto-configuration into per-technology modules, so with the bare library you get no auto-configuration at all. Always add `spring-boot-starter-<x>` without a `<version>` and let the parent pick a compatible version.
+*In this project:* adding `spring-boot-actuator` (copied from mvnrepository, with a hard-coded version) gave a 404 on `/actuator/health`: the endpoint classes were there but nothing registered them. `spring-boot-starter-actuator` fixed it.
+
+**Q: What is Spring Boot Actuator and which endpoints matter?**
+A: Built-in operational endpoints for a running app. `health` (UP/DOWN plus components such as the database and disk space; used by load balancers, Docker healthchecks and Kubernetes liveness/readiness probes), `info`, `metrics` (Micrometer, can be exported to Prometheus), `loggers` (change log levels at runtime), and diagnostics like `env`, `beans`, `conditions`, `mappings`, `threaddump`, `heapdump`. Over HTTP only `health` is exposed by default, because the others reveal internals. `health` also has `liveness` (is the process alive, or should it be restarted?) and `readiness` (can it take traffic right now?) groups at `/actuator/health/liveness` and `/actuator/health/readiness`, which map to Kubernetes probes. Component details are hidden unless `management.endpoint.health.show-details` is set. Expose more with `management.endpoints.web.exposure.include`, and protect them with Spring Security in production.
+
+**Q: A property in `application.yml` has no effect. What do you check?**
+A: Nesting first: YAML builds the key from indentation, so a block indented under the wrong parent becomes a different, unused key, and Spring ignores unknown keys silently. Then the spelling, the active profile, and whether a higher-precedence source (environment variable, command-line argument) overrides it. `/actuator/env` and `/actuator/configprops` show the values that actually got bound.
+*In this project:* `management:` was indented under `spring:`, so the key became `spring.management.endpoint.health.show-details` instead of `management.endpoint.health.show-details`.
 
 ---
 
@@ -83,6 +102,10 @@ A: It keeps a `flyway_schema_history` table in each database recording every app
 
 **Q: What's the naming convention?**
 A: `V<version>__<description>.sql` with **two** underscores, e.g. `V2__create_videos_table.sql`. Files with the wrong format are ignored. `R__name.sql` files are repeatable migrations, re-run whenever their content changes (useful for views).
+
+**Q: The app started but you don't see any "Migrating schema" lines. Did Flyway run?**
+A: Probably yes. Flyway runs each migration once; on later starts it only validates and logs "Current version of schema ... : 1" and "Schema is up to date. No migration necessary." To be sure, check the database, not the log: `select version, description, success from flyway_schema_history;` and, for an extension, `\dx`. If the history table doesn't exist, Flyway never ran (in Spring Boot 4 that usually means `spring-boot-starter-flyway` is missing: `flyway-core` alone no longer triggers auto-configuration).
+*In this project:* the 2026-11-24 run showed "up to date" because V1 had applied on an earlier start.
 
 **Q: What happens if someone edits a migration that has already run?**
 A: On every startup Flyway validates applied migrations by recomputing their checksums. A changed file causes a checksum mismatch and the app refuses to start. Changes are never silently skipped. The fix is to undo the edit and put the change in a new migration.
@@ -170,6 +193,10 @@ A: Put real values in `.env`, listed in `.gitignore`. Commit a `.env.example` wi
 A: Windows ends lines with CRLF (`\r\n`), Linux/macOS with LF (`\n`). With `core.autocrlf=true` (the Git for Windows default), Git stores LF in the repo and converts to CRLF in your working folder. The warning just reports that conversion and is harmless. A `.gitattributes` file pins endings per file type, e.g. shell scripts like `mvnw` must stay LF or they break on Linux and in Docker.
 *In this project:* Spring Initializr's `backend/.gitattributes` keeps `mvnw` as LF, which is why it was the one file without a warning on the first commit.
 
+**Q: You staged a file by mistake (a log, a secret). How do you fix it, and does adding it to `.gitignore` help?**
+A: Unstage it with `git restore --staged <file>` (it stays on disk). `.gitignore` only affects *untracked* files: it doesn't unstage anything, and a file already committed keeps being tracked until you run `git rm --cached <file>` and commit. If a secret was already pushed, removing it isn't enough: rotate the secret, because the old commit still has it.
+*In this project:* `logs/log1` got staged on 2026-11-24; unstaged, then `logs/` and `*.log` added to `.gitignore`.
+
 ---
 
 ## 8. Troubleshooting habits
@@ -182,3 +209,24 @@ A:
 4. Remove the cause, then retry.
 5. Use force or reset only once you know what you're throwing away.
 6. Read the **last** `Caused by:` in a Java stack trace first: it's the root cause. Everything above it shows how that failure spread.
+
+---
+
+## 9. Unit testing
+
+**Q: Unit test, slice test, integration test: what's the difference?**
+A: A **unit test** checks one class in isolation, with its dependencies replaced by mocks. No Spring, no database, runs in milliseconds. A **slice test** starts only one layer of Spring: `@WebMvcTest` loads controllers and the MVC setup (services are mocked), `@DataJpaTest` loads JPA and repositories against a database. An **integration test** (`@SpringBootTest`) starts the whole application, usually with real infrastructure such as Postgres in Testcontainers. Moving from unit to integration, tests get slower but give more confidence that the pieces work together.
+*In this project:* the generated `BackendApplicationTests.contextLoads()` is an integration test. It starts everything, so it fails if Postgres isn't running.
+
+**Q: What is the test pyramid?**
+A: Many fast unit tests at the bottom, fewer slice and integration tests in the middle, very few end-to-end tests at the top. Fast tests give quick feedback and pinpoint failures; slow tests prove the wiring. An "ice-cream cone" (mostly slow end-to-end tests) is slow and flaky, and a failure doesn't tell you where the bug is.
+
+**Q: Why write tests alongside the code instead of at the end?**
+A: The design is still cheap to change, so a hard-to-test class gets fixed straight away. Hard to test usually means too many responsibilities or hidden dependencies (`new` inside methods, static calls). Tests written at the end tend to be shallow and just confirm whatever the code already does. Writing them together also makes the tests act as documentation of the intended behaviour.
+*In this project:* decision D16. Every feature counts as done only with its tests and a green `mvnw test`.
+
+**Q: Why does constructor injection make code easier to test?**
+A: Dependencies come in through the constructor, so a plain unit test can pass mocks directly (`new VideoService(mockRepo, mockStorage)`) with no Spring context. Field injection (`@Autowired` on a private field) hides the dependencies and needs reflection or Spring to set them. Constructor injection also allows `final` fields and makes too many dependencies obvious.
+
+**Q: JUnit 5 vs JUnit 6?**
+A: JUnit 6 (2025) keeps the JUnit 5 "Jupiter" programming model (`@Test`, `@BeforeEach`, `@ParameterizedTest`, `@Nested`). It raises the baseline to Java 17, gives all JUnit modules one shared version number and removes deprecated APIs. Spring Boot 4 / Spring Framework 7 use JUnit 6. JUnit 4 is in maintenance mode, and its support is deprecated in Spring 7.
