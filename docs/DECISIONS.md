@@ -88,3 +88,10 @@ Format: date, decision, why, alternatives, revisit when.
 - **Alternatives:** a separate testing phase (the original plan: tests come late and the code may be hard to test by then); strict TDD, test first (good practice, but slower while Spring itself is still new; can be tried per feature).
 - **Note:** Spring Boot 4 ships JUnit 6. The programming model is the same as JUnit 5 (Jupiter API).
 - **Revisit when:** tests slow the laptop noticeably (move slow ones to a separate Maven profile).
+
+## D17. Package by feature (2026-12-08)
+- **Decision:** Organise backend code by feature, not by layer. Each feature gets one package under `com.shrutabodha.backend` holding its controller, service, repository, entity and DTOs (e.g. `video/`, `transcript/`, `chat/`). Shared code (global exception handling, config) goes in `common/`.
+- **Why:** A change to one feature stays in one folder. Classes used only inside a feature can be package-private, so other features can't depend on its internals. Folders stay small as the app grows, and it matches the modular-monolith plan (D4): a feature package is the natural unit to extract later.
+- **Alternatives:** package by layer (`controller/`, `service/`, `repository/`, `entity/`): familiar from tutorials and fine for tiny apps, but one feature is spread over many folders and every class must be `public`.
+- **Note:** `PingController` (in `ping/`) already follows this.
+- **Revisit when:** a feature package grows too big (split it into sub-packages, e.g. `video/upload/`).

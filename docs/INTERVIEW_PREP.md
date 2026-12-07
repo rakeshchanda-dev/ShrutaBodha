@@ -27,6 +27,10 @@ A: Recent LTS releases are 17, 21 and 25. The project uses Java 21: it's LTS, fu
 **Q: What are virtual threads and why do they matter for a web backend?**
 A: Lightweight threads managed by the JVM instead of the OS. You can have millions of them, so blocking I/O (DB calls, HTTP calls) no longer ties up a scarce platform thread. A thread-per-request server can scale much further without switching to reactive code.
 
+**Q: What's the difference between a normal import and a static import?**
+A: A normal import (`import org.assertj.core.api.Assertions;`) lets you use a class without its package name, so you still write `Assertions.assertThat(x)`. A static import (`import static org.assertj.core.api.Assertions.assertThat;`) imports a static member itself, so you write just `assertThat(x)`. It's only a compile-time shortcut; the bytecode is identical. Common in tests because assertions read like sentences. Overused in normal code, it hides where a method comes from.
+*In this project:* the tests statically import AssertJ's `assertThat`.
+
 ---
 
 ## 2. Spring Boot
@@ -62,6 +66,14 @@ A: Built-in operational endpoints for a running app. `health` (UP/DOWN plus comp
 **Q: A property in `application.yml` has no effect. What do you check?**
 A: Nesting first: YAML builds the key from indentation, so a block indented under the wrong parent becomes a different, unused key, and Spring ignores unknown keys silently. Then the spelling, the active profile, and whether a higher-precedence source (environment variable, command-line argument) overrides it. `/actuator/env` and `/actuator/configprops` show the values that actually got bound.
 *In this project:* `management:` was indented under `spring:`, so the key became `spring.management.endpoint.health.show-details` instead of `management.endpoint.health.show-details`.
+
+**Q: Package by layer or by feature? Which do you prefer?**
+A: By layer groups classes by type (`controller/`, `service/`, `repository/`); by feature groups everything for one feature together (`video/`, `chat/`). I prefer by feature for anything beyond a tiny app: a change stays in one package, helper classes can be package-private so other features can't depend on internals, packages stay small, and a feature can later be extracted into its own module or service. By layer is familiar and fine for very small apps, but one feature ends up spread across many folders and every class has to be `public`.
+*In this project:* by feature (D17): `ping/` now, `video/`, `transcript/`, `chat/` and `common/` from Phase 2.
+
+**Q: You added a controller but its endpoint returns 404 (Whitelabel Error Page). Why?**
+A: Most often the class is outside the main class's package, so component scanning never registers it. The app still starts without errors; Spring just has no handler for the URL. Other causes: missing `@RestController`, a typo in the mapping, wrong HTTP method (that gives 405), or a context path. `/actuator/mappings` lists every registered endpoint. The Whitelabel page is Spring Boot's default error view: browsers get HTML, curl and API clients get the same error as JSON.
+*In this project:* moving `PingController` to `com.outside` made `/ping` return 404.
 
 ---
 
@@ -230,3 +242,21 @@ A: Dependencies come in through the constructor, so a plain unit test can pass m
 
 **Q: JUnit 5 vs JUnit 6?**
 A: JUnit 6 (2025) keeps the JUnit 5 "Jupiter" programming model (`@Test`, `@BeforeEach`, `@ParameterizedTest`, `@Nested`). It raises the baseline to Java 17, gives all JUnit modules one shared version number and removes deprecated APIs. Spring Boot 4 / Spring Framework 7 use JUnit 6. JUnit 4 is in maintenance mode, and its support is deprecated in Spring 7.
+
+**Q: Where do test files go, and why?**
+A: In `src/test/java`, in the same package as the class under test (a mirror of `src/main/java`), named `<ClassName>Test`. Same package means the test is easy to find and can reach package-private members. Maven compiles and runs everything under `src/test` during `mvn test` but leaves it out of the packaged app.
+*In this project:* `PingController` is in `...backend.ping` under `src/main/java`; `PingControllerTest` and `PingControllerWebMvcTest` are in `...backend.ping` under `src/test/java`.
+
+**Q: Why don't JUnit 5/6 test classes and methods need to be `public`?**
+A: JUnit finds and calls tests through reflection, which can invoke non-public methods. JUnit 4 required `public` as a rule of its own design; JUnit 5 dropped that and only requires test classes and methods to be **not private** (and test methods non-static, returning `void`). Package-private is the recommended style: less noise, and it signals that nothing else should call the test.
+
+**Q: What does Arrange / Act / Assert mean?**
+A: The three parts of a test. Arrange: set up the object and its inputs. Act: call the one thing being tested. Assert: check the result. Keeping them visibly separate makes a test easy to read and keeps it focused on one behaviour. A useful habit: break the expected value once and watch the test fail, to prove it really checks something.
+
+**Q: A controller has a plain unit test and a `@WebMvcTest`. Isn't one redundant?**
+A: They catch different bugs. A plain unit test calls the method directly, so it checks the logic, fast, with no Spring. `@WebMvcTest` sends a mock HTTP request through Spring MVC, so it checks the wiring: URL and HTTP method mapping, status codes, request validation, how the return value becomes the response body. A typo in `@GetMapping` passes the plain test and fails the slice test. In real code, controllers stay thin: the logic lives in a service, which gets the plain unit tests (many cases, fast, precise failures), while the controller gets a `@WebMvcTest` with the service mocked.
+*In this project:* `PingController` has both only as a learning exercise; its method has no logic, so the plain test adds little. From Phase 2, `VideoService` gets plain unit tests and `VideoController` gets `@WebMvcTest`.
+
+**Q: What is the generated `contextLoads()` test for?**
+A: start.spring.io generates `@SpringBootTest class ...ApplicationTests { @Test void contextLoads() {} }`. The body is empty, but `@SpringBootTest` starts the whole application context first: all beans, the datasource, Flyway, Hibernate validation. If any of that fails, the test fails. It's a smoke test for "does the app start at all?" It's the slowest test and needs the real infrastructure (here, Postgres) running.
+*In this project:* `mvnw test` reports 3 tests: the two `PingController` tests plus `contextLoads()`.

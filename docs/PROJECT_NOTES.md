@@ -1,6 +1,6 @@
 # ShrutaBodha: Project Notes
 
-Last updated: 2026-11-29
+Last updated: 2026-12-08
 
 ## 1. What this is
 A learning project built from scratch. A video-to-knowledge app: upload a video, transcribe it, chunk and embed the transcript, then ask questions about it through a RAG chatbot.
@@ -47,7 +47,7 @@ The detailed original idea, data model and API ideas live in `ShrutaBodha_From_S
 - Whiteboard: [ShrutaBodha: why .env wasn't loaded](https://claude.ai/artifact/3UqVVw3bQyW3giJSMrauXK): before/after flow of the 2026-11-24 `.env` / password bug (D13)
 
 ## 5. Architecture (target)
-- **Spring Boot backend**, modular monolith first: upload, validation, metadata, status tracking, chat orchestration
+- **Spring Boot backend**, modular monolith first: upload, validation, metadata, status tracking, chat orchestration. Code organised **by feature** (`video/`, `transcript/`, `chat/`, `common/`) under `com.shrutabodha.backend` (D17)
 - **PostgreSQL + pgvector** for metadata, transcripts and embeddings. Schema through Flyway migrations.
 - **RabbitMQ** for background jobs, added after the core works
 - **Python worker + FastAPI service** for FFmpeg, transcription, chunking, embeddings and RAG

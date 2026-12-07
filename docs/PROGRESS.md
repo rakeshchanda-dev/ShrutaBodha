@@ -1,9 +1,9 @@
 # ShrutaBodha: Progress
 
-Last updated: 2026-11-29
+Last updated: 2026-12-08
 
 ## Current phase
-Phase 1: Spring Boot skeleton and project structure (lesson starting)
+Phase 1 finished (pending commit). Next: Phase 2, `Video` entity
 
 ## Done
 - [x] Reviewed the ChatGPT blueprint and agreed the revised plan (see PROJECT_NOTES.md)
@@ -38,11 +38,11 @@ Phase 1: Spring Boot skeleton and project structure (lesson starting)
 
 ## Next
 - [x] Phase 1 lesson part 1: startup sequence from `main()` to "Started", `@SpringBootApplication`, conditional auto-configuration, package by layer vs by feature (2026-11-24)
-- [x] Removed `HELP.md` and `static/` (`templates/` still to delete)
+- [x] Removed `HELP.md` and `static/` (`templates/` still to delete: check)
 - [x] Actuator added: `/actuator/health` UP with `db`, `diskSpace`, liveness/readiness. Two bugs on the way: bare `spring-boot-actuator` library instead of the starter (404), and `management:` indented under `spring:` (details hidden) (2026-11-30)
-- [ ] `PingController` component-scan experiment **plus its tests** (plain unit test + `@WebMvcTest`) (D16)
-- [ ] Decide package structure (recommended: by feature) and record as D17
-- [ ] Commit pending doc changes (unstage `logs/log1` first)
+- [x] `PingController` (`GET /ping` → `pong`) in `ping/`, component-scan experiment (moved to `com.outside` → 404 Whitelabel), plus `PingControllerTest` (plain) and `PingControllerWebMvcTest` (`MockMvcTester`). `mvnw test`: 3 tests green, broken on purpose to see them fail (2026-12-07/08)
+- [x] Package structure decided: by feature (D17, 2026-12-08)
+- [ ] Commit `PingController`, its two tests and the doc updates (files are staged, not committed)
 - [ ] Phase 2: `Video` entity, repository, upload API
 
 ## Open items
@@ -65,3 +65,6 @@ Phase 1: Spring Boot skeleton and project structure (lesson starting)
 | 2026-11-24 | Phase 1 lesson | Startup sequence read from `log1`, `@SpringBootApplication` = configuration + component scan + auto-configuration, conditional auto-config, package by feature recommended (D17 pending). Task set: clean up, Actuator, PingController experiment. |
 | 2026-11-29 | Testing approach | Decided to write unit tests alongside every feature from Phase 1 (D16); Phase 4 becomes a testing deep dive. Testing rule added (PROJECT_NOTES 8c). Spring Boot 4 uses JUnit 6. |
 | 2026-11-30 | Actuator | 404 on `/actuator/health`: `spring-boot-actuator` (library, copied from mvnrepository with a version) has no auto-configuration; fixed with `spring-boot-starter-actuator`, no version. Then details missing: `management:` indented under `spring:`. Explained `@SpringBootApplication` (the main class's package is the anchor for component, entity and repository scanning) and what Actuator is for. |
+| 2026-12-06 | Back after a break | Revision of what was done. PingController explained (a practice controller, not a feature). |
+| 2026-12-07 | First unit tests | Test folder mirrors `src/main/java`; Arrange / Act / Assert; plain unit test vs `@WebMvcTest` (Spring Boot 4: `org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`, `MockMvcTester`); why tests needn't be `public`; static imports; third test is `contextLoads()`. |
+| 2026-12-08 | Quiz + D17 | Quiz: component scanning ✅, missing assertion ✅, `@WebMvcTest` vs `@SpringBootTest` taught and explained back. Chose package by feature (D17). Docs synced to repo. Next chat: commit, then Phase 2 (`Video` entity). |
