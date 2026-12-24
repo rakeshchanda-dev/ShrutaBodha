@@ -5,6 +5,8 @@ Each answer is short enough to say out loud in an interview. "In this project" n
 
 **How to revise:** cover the answer, say it out loud, then check. Add new questions to the right section as the project grows.
 
+**Want to go deeper?** Answers marked 📖 link to a detailed explanation in [`CONCEPT_NOTES.md`](CONCEPT_NOTES.md) (what it is, why, how it works, at scale, common mistakes).
+
 ## Contents
 1. [Java](#1-java)
 2. [Spring Boot](#2-spring-boot)
@@ -15,7 +17,10 @@ Each answer is short enough to say out loud in an interview. "In this project" n
 7. [Git and configuration](#7-git-and-configuration)
 8. [Troubleshooting habits](#8-troubleshooting-habits)
 9. [Unit testing](#9-unit-testing)
-10. Later sections (added as we reach them): LLD and design patterns, Messaging (RabbitMQ), Security (Spring Security + JWT), System design (HLD), RAG and AI integration, Deployment and performance
+10. [Most-asked questions: follow-ups and at scale](#10-most-asked-questions-follow-ups-and-at-scale)
+11. Later sections (added as we reach them): LLD and design patterns, Messaging (RabbitMQ), Security (Spring Security + JWT), System design (HLD), RAG and AI integration, Deployment and performance
+
+**Priorities:** the revision notes page marks every question Must know, Good to know or Rarely asked. Section 10 covers the ones to prepare first.
 
 ---
 
@@ -31,6 +36,16 @@ A: Lightweight threads managed by the JVM instead of the OS. You can have millio
 A: A normal import (`import org.assertj.core.api.Assertions;`) lets you use a class without its package name, so you still write `Assertions.assertThat(x)`. A static import (`import static org.assertj.core.api.Assertions.assertThat;`) imports a static member itself, so you write just `assertThat(x)`. It's only a compile-time shortcut; the bytecode is identical. Common in tests because assertions read like sentences. Overused in normal code, it hides where a method comes from.
 *In this project:* the tests statically import AssertJ's `assertThat`.
 
+**Q: How do you decide which access modifier to use?**
+A: Start at `private` and widen only for a caller you can name, stopping at the narrowest level that serves it. Exposing things that can't break the object's rules (getters, a validating factory) is fine; hide anything that could (setters, raw constructors, a repository). Frameworks use reflection, so they can reach private and package-private members, except where they generate subclasses (Hibernate and Spring proxies), which need non-private constructors and non-final classes and methods. With package-by-feature, package-private means "internal to this feature".
+*In this project:* `Video` fields `private`, no-arg constructor `protected` (proxies), factory and getters `public`, no setters, `VideoRepository` package-private so other features must go through `VideoService`.
+📖 [Concept notes: Access modifiers cheat sheet](CONCEPT_NOTES.md#6-access-modifiers-cheat-sheet)
+
+**Q: What does `protected` actually allow in Java?**
+A: Access from subclasses **and** from any class in the same package. The second part is often forgotten: `protected` is wider than package-private, not narrower.
+*In this project:* `Video`'s `protected` no-arg constructor can still be called by other classes in the `video` package, so "use the factory" is partly a convention there.
+📖 [Concept notes: The four levels](CONCEPT_NOTES.md#61-the-four-levels)
+
 ---
 
 ## 2. Spring Boot
@@ -45,6 +60,7 @@ A: `optional:file:../.env[.properties]` imports the file if it exists and silent
 
 **Q: What does `spring.jpa.open-in-view: false` do and why turn it off?**
 A: Open Session in View keeps the Hibernate session (and a DB connection) open for the whole web request, including view rendering, so lazy loading "just works" in controllers. It hides N+1 query problems and holds connections longer than needed. Turning it off forces data loading to happen in the service layer, inside transactions.
+📖 [Concept notes: Persistence context, at scale](CONCEPT_NOTES.md#25-at-scale)
 
 **Q: In what order do things start when the app boots with Flyway and JPA?**
 A: The datasource is created, Flyway runs pending migrations, then Hibernate initialises and (with `ddl-auto: validate`) checks the schema matches the entities. Then the web server starts.
@@ -75,6 +91,10 @@ A: By layer groups classes by type (`controller/`, `service/`, `repository/`); b
 A: Most often the class is outside the main class's package, so component scanning never registers it. The app still starts without errors; Spring just has no handler for the URL. Other causes: missing `@RestController`, a typo in the mapping, wrong HTTP method (that gives 405), or a context path. `/actuator/mappings` lists every registered endpoint. The Whitelabel page is Spring Boot's default error view: browsers get HTML, curl and API clients get the same error as JSON.
 *In this project:* moving `PingController` to `com.outside` made `/ping` return 404.
 
+**Q: Why doesn't `@Transactional` work when one method calls another `@Transactional` method in the same class?**
+A: Spring implements `@Transactional` (and `@Cacheable`, `@Async`) by wrapping the bean in a proxy, a generated subclass or interface implementation that starts the transaction and then calls your method. Other beans call the proxy. A call from inside the same class goes through `this`, the real object, so it skips the proxy and no transaction starts. For the same reason, `final` and `private` methods aren't intercepted. Fixes: move the method to another bean, or put `@Transactional` on the outer method.
+📖 [Concept notes: Same mechanism in Spring](CONCEPT_NOTES.md#36-same-mechanism-in-spring)
+
 ---
 
 ## 3. JPA and Hibernate
@@ -98,6 +118,56 @@ A:
 
 **Q: Why is `ddl-auto: update` risky in production?**
 A: It guesses changes from entity classes, can't rename (it adds a new column and leaves the old one), never drops, can't migrate data, and leaves no reviewable or repeatable history. Different environments drift apart.
+
+**Q: Does `ddl-auto: validate` catch every mismatch between entities and tables?**
+A: No. It checks that every mapped table and column exists and that column types are compatible. It doesn't check nullability, lengths, defaults, constraints or indexes, and it ignores extra columns in the table. So a column that's wrongly `NOT NULL` passes validation and only fails on the first insert. Repository tests against the real database (with Flyway applied) close that gap.
+*In this project:* V2 accidentally kept `error_message TEXT NOT NULL`; the app started fine. Separately, a field named `originalFileName` maps to `original_file_name` (Spring's naming strategy adds `_` before each capital), which validate *did* catch as a missing column.
+
+**Q: What is the persistence context?**
+A: Hibernate's per-session map of the entities it's managing: `(type, id)` → the object plus a snapshot of its loaded state. It gives three things: identity (one row = one Java object per session, so loading the same ID twice returns the same instance), fewer queries (`findById` checks it before running SQL), and dirty checking. In Spring it lives as long as the transaction. It isn't shared between requests; the cache shared across sessions is the opt-in second-level cache.
+📖 [Concept notes: Persistence context](CONCEPT_NOTES.md#2-persistence-context)
+
+**Q: You changed a field on an entity but never called `save()`. Does it reach the database?**
+A: Yes, if the entity is **managed** (loaded inside the current transaction). At flush, which happens before commit, before affected queries, or on `em.flush()`, Hibernate compares each managed entity with its snapshot and issues `UPDATE`s for changes. That's dirty checking. If the entity is **detached** (its transaction already ended), the change is ignored unless you `save()`/merge it.
+*In this project:* status changes like `video.markProcessing()` inside a `@Transactional` service method are saved automatically on commit.
+📖 [Concept notes: How it works](CONCEPT_NOTES.md#23-how-it-works)
+
+**Q: A batch job loads a million rows in one transaction and runs out of memory. Why, and how do you fix it?**
+A: Every loaded entity stays in the persistence context with a snapshot of its state, so memory grows with every row, and each flush dirty-checks all of them. Fixes: process in pages and call `flush()` + `clear()` every few hundred entities; use `@Transactional(readOnly = true)` (no snapshots) or a read-only stream for reads; use a `StatelessSession` or plain JDBC for bulk writes.
+📖 [Concept notes: Persistence context, at scale](CONCEPT_NOTES.md#25-at-scale)
+
+**Q: Why does a JPA entity need a no-arg constructor, and why make it `protected`?**
+A: When Hibernate loads a row it creates the object by reflection through the no-arg constructor, then sets the fields. Hibernate also creates lazy-loading **proxies**: generated subclasses of the entity whose constructor must call `super()`. The JPA spec therefore requires the constructor to be `public` or `protected`. `protected` is the narrowest level that meets the spec and works for proxies, and it stops code outside the package from creating half-initialised entities. Public is Lombok's default and common in tutorials, but it lets anyone bypass the factory or constructor that enforces the entity's rules. Private breaks proxy subclasses. Package-private isn't allowed by the spec, and proxies may live in a different class loader.
+*In this project:* `Video` has `@NoArgsConstructor(access = AccessLevel.PROTECTED)` and a static factory `Video.uploaded(...)` that always starts a video as `UPLOADED`.
+📖 [Concept notes: Hibernate proxies](CONCEPT_NOTES.md#33-how-it-works)
+
+**Q: What is a Hibernate proxy?**
+A: A runtime-generated subclass of an entity (built with ByteBuddy) that stands in for an entity not loaded yet. It holds only the ID and runs the `SELECT` on the first call that needs real data, then delegates to a separate real object. It's how lazy `@ManyToOne` / `@OneToOne` works. Because it's a subclass, entities can't be `final` (so records can't be entities), methods shouldn't be `final`, and `proxy.getClass()` isn't `Video.class`. `getReferenceById(id)` returns a proxy with no SQL at all.
+📖 [Concept notes: Hibernate proxies and lazy loading](CONCEPT_NOTES.md#3-hibernate-proxies-and-lazy-loading)
+
+**Q: What causes `LazyInitializationException: could not initialize proxy - no Session`?**
+A: A lazy proxy or collection was touched after its session (transaction) closed, typically in a controller or during JSON serialization. Fix it by loading what's needed inside the transaction (`JOIN FETCH`, entity graph) or returning a DTO built in the service. Keeping the session open for the whole request (open-in-view) hides the problem and holds DB connections longer.
+📖 [Concept notes: Problems in practice](CONCEPT_NOTES.md#34-problems-in-practice)
+
+**Q: What is the N+1 query problem and how do you fix it?**
+A: One query loads N rows, then each row's lazy (or eager) relationship triggers one more query: N+1 in total. 100 chunks → 101 queries instead of 1–2. Fixes: `JOIN FETCH` in JPQL, `@EntityGraph` on the repository method, batch fetching (`hibernate.default_batch_fetch_size`, which loads proxies in `IN (...)` groups), or DTO projections for read-heavy endpoints. Spot it by logging SQL or counting queries in tests.
+📖 [Concept notes: Problems in practice](CONCEPT_NOTES.md#34-problems-in-practice)
+
+**Q: Does `FetchType.EAGER` mean Hibernate uses a JOIN? What are the default fetch types?**
+A: No. EAGER only says *when* (immediately), not *how*. `findById` uses a JOIN, but your own JPQL or derived queries load the main rows first and then run a separate `SELECT` per distinct related entity, an N+1 you never asked for. Defaults: `@ManyToOne` and `@OneToOne` are EAGER; `@OneToMany` and `@ManyToMany` are LAZY. Common practice is to make every to-one LAZY and fetch eagerly per query.
+📖 [Concept notes: How it works](CONCEPT_NOTES.md#33-how-it-works)
+
+**Q: How does Hibernate generate UUID primary keys, and which kind do you use?**
+A: With `@Id @UuidGenerator(style = UuidGenerator.Style.VERSION_7)` (or `@GeneratedValue(strategy = GenerationType.UUID)` for random v4), Hibernate creates the UUID in the application during `persist`, writes it into the `id` field, and includes it in the `INSERT` at flush. So the ID is known before any SQL runs, and inserts can be batched. With `IDENTITY` (auto-increment) the database creates the ID, so Hibernate must run each `INSERT` immediately to read it back, which prevents batching. I use **v7**: its first 48 bits are a millisecond timestamp, so new IDs are roughly increasing and inserts land at the end of the index like sequential IDs, while staying globally unique and unguessable.
+*Common mistake:* setting the ID yourself in the constructor. Spring Data's `save()` treats a non-null ID as an existing row and calls `merge`, which costs an extra `SELECT` before every insert.
+*In this project:* `Video.id` uses UUID v7 (D18).
+
+**Q: `EnumType.STRING` or `EnumType.ORDINAL`?**
+A: `STRING`. `ORDINAL` (the default) stores the enum's position (0, 1, 2…). Inserting or reordering a constant silently changes the meaning of every existing row. `STRING` stores the name, so it's readable in SQL and only renaming a constant needs a migration.
+*In this project:* `Video.status` uses `@Enumerated(EnumType.STRING)` in a `VARCHAR(30)` column.
+
+**Q: Why avoid Lombok `@Data` on entities?**
+A: It generates setters (breaking encapsulation), plus `equals`/`hashCode` over all fields (the ID changes from null to a value on save, so an entity can get "lost" inside a `HashSet`) and `toString` over all fields (it can touch lazy relationships, triggering extra queries or a `LazyInitializationException`, and loops forever on bidirectional relationships). Use `@Getter` and write the rest deliberately.
 
 ---
 
@@ -127,6 +197,7 @@ A: The old version has already changed the database and may have data on top. Re
 
 **Q: What if a migration fails halfway?**
 A: In PostgreSQL, DDL is transactional, so the failed migration is rolled back. Flyway marks it failed and the app won't start until it's fixed. Failing fast beats running on a half-migrated schema.
+*In this project:* V2 first failed with `syntax error at or near "NOT"` (a stray comma: `error_message TEXT, NOT NULL`). Postgres rolled the `CREATE TABLE` back and Flyway recorded nothing, so fixing the file and restarting was enough. `Position: 372` in the error is the character offset in the statement; `Line: 1` is useless because the whole file is one statement.
 
 **Q: Two app instances start at the same time. Do both run migrations?**
 A: No. Flyway takes a database lock, so one instance migrates while the other waits, then sees nothing left to do.
@@ -160,6 +231,24 @@ A: First find out whether the attempt reaches the server you expect: check the *
 
 **Q: How do you avoid clashing with another Postgres on the same machine?**
 A: Publish the container on a different host port, e.g. `5434:5432`. Inside the container Postgres still listens on 5432.
+
+**Q: UUID or auto-increment `BIGINT` as primary key, and does the answer change at scale?**
+A: `BIGINT` is 8 bytes, sequential and compact, but guessable in URLs, and a single database sequence becomes a bottleneck and clashes once data is sharded across databases. `UUID` is 16 bytes, can be generated anywhere without coordination, and can't be guessed. At scale the size matters less than you'd think: with 2 billion chunk rows the extra 8 bytes per foreign key is ~16 GB, under 1% next to each chunk's 1.5 KB embedding. The real cost is **random v4 UUIDs**: inserts land on random B-tree index pages, which at billions of rows aren't in memory, so inserts slow down and the index bloats. **UUID v7** fixes that with a timestamp prefix (roughly increasing, like a sequence). Twitter-style **Snowflake IDs** give a time-ordered 64-bit ID but need a coordinating generator. Postgres's `uuid` type stores 16 raw bytes, not the 36-character text.
+*In this project:* `videos.id` is a UUID v7 (D18): it appears in URLs, will be shared with the Python worker, and stays index-friendly at scale.
+
+**Q: What is TOAST in Postgres?**
+A: The Oversized-Attribute Storage Technique. Rows must fit in an 8 KB page, so when a row is bigger than about 2 KB, Postgres compresses its largest variable-length values (`TEXT`, `BYTEA`, `JSONB`…) and, if still too big, moves them into a hidden TOAST table in ~2 KB pieces, leaving an 18-byte pointer in the row. Queries that don't select those columns never read the TOAST data, so the main table stays fast to scan. `SELECT *` (and JPA loading a whole entity) detoasts everything. The limit is 1 GB per value.
+*In this project:* transcripts (~50 KB each) get TOASTed, and they live in their own `video_transcripts` table so loading or listing videos never touches them.
+📖 [Concept notes: TOAST](CONCEPT_NOTES.md#1-toast)
+
+**Q: Should large files (videos) be stored in the database as BLOBs?**
+A: Usually no. Store the file in object storage (S3, MinIO, or disk) and keep only its key and metadata in the database. In Postgres a `bytea` value is TOASTed into thousands of ~2 KB pieces (a 500 MB video becomes ~250,000 rows), capped at 1 GB, and through JPA arrives as one `byte[]` in heap memory. Large blobs also bloat backups and replicas (at 10M videos, petabytes), use the most expensive storage tier, and can't serve byte ranges for video streaming. Object storage is cheap, built for big files, and supports range requests. The price is consistency across two systems (orphan files if the DB insert fails), which you handle in code plus a cleanup job. BLOBs are reasonable for small files that must change atomically with their row (thumbnails, small documents).
+*In this project:* files go on local disk behind `StorageService` (D6), later MinIO; `videos.storage_key` points to the file.
+📖 [Concept notes: TOAST, at scale](CONCEPT_NOTES.md#16-at-scale)
+
+**Q: Why store a video's file size in the database, and why as `BIGINT` bytes?**
+A: So the size is answerable without touching storage: per-user quota or stats is one `SUM(file_size_bytes)` query instead of one storage API call per file (thousands of HEAD requests on S3); the worker can compare it with the downloaded file to detect truncation; and the API can return it directly. Bytes are the exact base unit (no rounding, no MB = 1000² vs 1024² ambiguity) and are what `MultipartFile.getSize()` returns as a `long`. `INTEGER` is 32-bit and maxes out at ~2 GB, so `BIGINT` (64-bit, matching Java `long`) is needed, and Hibernate's `validate` checks that the types match.
+*In this project:* `videos.file_size_bytes BIGINT`. The upload limit check in step 2.6 uses the incoming request's size; the column serves everything after the upload.
 
 ---
 
@@ -228,7 +317,7 @@ A:
 
 **Q: Unit test, slice test, integration test: what's the difference?**
 A: A **unit test** checks one class in isolation, with its dependencies replaced by mocks. No Spring, no database, runs in milliseconds. A **slice test** starts only one layer of Spring: `@WebMvcTest` loads controllers and the MVC setup (services are mocked), `@DataJpaTest` loads JPA and repositories against a database. An **integration test** (`@SpringBootTest`) starts the whole application, usually with real infrastructure such as Postgres in Testcontainers. Moving from unit to integration, tests get slower but give more confidence that the pieces work together.
-*In this project:* the generated `BackendApplicationTests.contextLoads()` is an integration test. It starts everything, so it fails if Postgres isn't running.
+*In this project:* the generated `BackendApplicationTests.contextLoads()` is an integration test. It starts everything, against a Testcontainers Postgres, so it needs Docker Desktop running.
 
 **Q: What is the test pyramid?**
 A: Many fast unit tests at the bottom, fewer slice and integration tests in the middle, very few end-to-end tests at the top. Fast tests give quick feedback and pinpoint failures; slow tests prove the wiring. An "ice-cream cone" (mostly slow end-to-end tests) is slow and flaky, and a failure doesn't tell you where the bug is.
@@ -258,5 +347,117 @@ A: They catch different bugs. A plain unit test calls the method directly, so it
 *In this project:* `PingController` has both only as a learning exercise; its method has no logic, so the plain test adds little. From Phase 2, `VideoService` gets plain unit tests and `VideoController` gets `@WebMvcTest`.
 
 **Q: What is the generated `contextLoads()` test for?**
-A: start.spring.io generates `@SpringBootTest class ...ApplicationTests { @Test void contextLoads() {} }`. The body is empty, but `@SpringBootTest` starts the whole application context first: all beans, the datasource, Flyway, Hibernate validation. If any of that fails, the test fails. It's a smoke test for "does the app start at all?" It's the slowest test and needs the real infrastructure (here, Postgres) running.
-*In this project:* `mvnw test` reports 3 tests: the two `PingController` tests plus `contextLoads()`.
+A: start.spring.io generates `@SpringBootTest class ...ApplicationTests { @Test void contextLoads() {} }`. The body is empty, but `@SpringBootTest` starts the whole application context first: all beans, the datasource, Flyway, Hibernate validation. If any of that fails, the test fails. It's a smoke test for "does the app start at all?" It's the slowest test and needs the real infrastructure (here, Postgres in a container).
+*In this project:* it imports `TestcontainersConfiguration`, so it runs on a throwaway Postgres (D20). `mvnw test` reports 6 tests after step 2.2.
+
+**Q: Why not use H2 for repository tests?**
+A: You'd be testing a different database from production. H2 has a different SQL dialect, types and behaviour, and it lacks Postgres features like extensions (pgvector), so tests can pass on H2 and fail on Postgres, or the reverse. Testcontainers runs the real engine, same image and version as production, in a throwaway container.
+*In this project:* V1 runs `CREATE EXTENSION vector`, which H2 can't do at all (D20).
+📖 [Concept notes: Where the test database comes from](CONCEPT_NOTES.md#53-where-the-test-database-comes-from)
+
+**Q: What is Testcontainers and how does it plug into Spring Boot?**
+A: A Java library that starts real dependencies (Postgres, RabbitMQ, Redis…) in Docker containers for the duration of the tests, on random ports, and removes them afterwards (a helper container, Ryuk, cleans up even after a crash). In Spring Boot you declare the container as a `@Bean` with `@ServiceConnection`; Boot reads the container's URL and credentials and builds the `DataSource` from them, so no properties are needed. Putting the container in a shared `@TestConfiguration` and relying on Spring's test-context cache means it starts once per cached context, not once per test.
+📖 [Concept notes: How Testcontainers works](CONCEPT_NOTES.md#54-how-testcontainers-works)
+
+**Q: What does `@DataJpaTest` give you?**
+A: A slice test with only the JPA layer: entities, repositories, `EntityManager`, `DataSource`, Flyway. No web layer or services. Each test runs in a transaction that's rolled back afterwards, so tests are isolated. It can replace the datasource with an embedded database. Since Spring Boot 3.4 the default (`Replace.NON_TEST`) leaves a `@ServiceConnection` container alone; `@AutoConfigureTestDatabase(replace = NONE)` turns replacement off completely, and older versions needed it for Testcontainers.
+📖 [Concept notes: @DataJpaTest](CONCEPT_NOTES.md#55-datajpatest)
+
+**Q: Your repository test saves an entity and reads it back, and passes. Why might it still be testing nothing?**
+A: In one transaction, `save()` only queues the `INSERT` and `findById()` returns the same object from the persistence context, so no SQL runs at all, and the rolled-back transaction never flushes. Use `saveAndFlush()` (forces the `INSERT`, so constraint errors surface) and `entityManager.clear()` before reading, then assert the loaded object `isNotSameAs` the saved one.
+📖 [Concept notes: The persistence-context trap](CONCEPT_NOTES.md#56-the-persistence-context-trap-saveandflush--clear)
+
+**Q: How does Spring Data JPA implement a repository you only declared as an interface?**
+A: At startup it finds interfaces extending `Repository` and generates a proxy backed by `SimpleJpaRepository`, which uses the `EntityManager`. CRUD methods come from there; derived query methods (`findByStatus`) are parsed from the method name into JPQL; `@Query` covers the rest. Its methods are transactional, and `save()` picks `persist` or `merge` based on whether the ID is null.
+📖 [Concept notes: What a Spring Data repository is](CONCEPT_NOTES.md#51-what-a-spring-data-repository-is)
+
+**Q: What happens when you run `mvnw test`?**
+A: Maven compiles the main code, then the test code, then its Surefire plugin starts JUnit. JUnit finds the `@Test` methods, creates a new instance of the test class for each one, lets Spring prepare a context if the class asks for one, and runs the method. Returning normally is a pass, an `AssertionError` is a failure, and any other exception is an error.
+📖 [Concept notes: What `mvnw test` does](CONCEPT_NOTES.md#72-what-mvnw-test-does)
+
+**Q: What is a mock, and when don't you need one?**
+A: A mock is a programmable stand-in for a **dependency** of the class under test. You need one when the real dependency is slow, external or hard to control. A class with no dependencies is tested with a real object.
+*In this project:* `VideoTest` uses a real `Video`, so nothing is mocked. `VideoService` (step 2.4) will get a mocked repository and storage.
+📖 [Concept notes: Mock or real object](CONCEPT_NOTES.md#74-mock-or-real-object)
+
+**Q: Why does Spring cache test contexts?**
+A: Starting a context is the slow part, so Spring reuses one for every test class with the same configuration. Different annotations, properties or mocked beans create a new context. For fast suites, keep configurations few and shared.
+*In this project:* the JPA slice and the full app are two contexts, so one run starts two Postgres containers.
+📖 [Concept notes: Contexts and containers](CONCEPT_NOTES.md#75-contexts-and-containers)
+
+---
+
+## 10. Most-asked questions: follow-ups and at scale
+
+The main answers are in the sections above, or on the revision notes page for topics not built yet. These are the questions an interviewer is likely to ask next.
+
+### Project in 2 minutes
+Say "I'm building" for any part that isn't done yet.
+1. **Problem:** finding one explanation in a long video means scrubbing through it; ShrutaBodha answers questions from the transcript, with timestamps.
+2. **Flow:** upload stores the file, saves a row, queues a job, returns 202. A Python worker transcribes, chunks and embeds. A question is embedded with the same model, the closest chunks come from pgvector, and the LLM answers only from them.
+3. **Decisions:** modular monolith by feature; a queue because transcription takes minutes; Postgres for data and vectors; storage and AI behind interfaces.
+4. **Hard part:** two systems staying consistent (duplicate messages, a crash between saving and publishing), so the worker is idempotent.
+5. **Next:** outbox, workers scaled on queue length, direct uploads to object storage.
+
+### Background jobs
+- **Why not `@Async`?** The job lives in memory, so a restart loses it. A durable queue keeps it and workers scale separately.
+- **Polling or WebSockets?** Polling is fine for minutes-long jobs; server-sent events or WebSockets for live updates.
+- **At scale:** more workers as the queue grows, per-user limits, pre-signed URLs so files skip the API.
+
+### Modular monolith
+- **When to split?** When a module must scale, deploy or fail independently, or another team owns it.
+- **What gets harder?** Network calls, eventual consistency, tracing across services.
+- **At scale:** many stateless copies behind a load balancer; the database is usually the first bottleneck.
+
+### Virtual threads
+- **Faster code?** No, they help when threads wait on I/O. CPU work is still limited by cores.
+- **Pinning?** On Java 21, blocking inside `synchronized` holds the OS thread; use `ReentrantLock`. Java 24 fixed most cases.
+- **At scale:** the database connection pool becomes the limit.
+
+### UUID keys
+- **Why are random ones slow?** A B-tree is sorted, so each insert hits a different page: disk reads and page splits once the index outgrows memory.
+- **Is an unguessable ID enough security?** No, still check authorization.
+
+### Files outside the database
+- **File saved but insert failed?** Delete it straight away if possible, plus a scheduled orphan cleanup.
+- **Why save the file first?** An orphan file wastes space; a row with no file is a broken video.
+- **At scale:** multipart uploads to object storage, a CDN for playback.
+
+### `@SpringBootApplication` and auto-configuration
+- **`@Component` vs `@Bean`?** On your own class, found by scanning, vs on a method for classes you can't annotate or need to configure.
+- **Are beans thread-safe?** Not automatically: singletons are shared by all requests, so keep them stateless.
+- **Override an auto-configured bean?** Define your own; `@ConditionalOnMissingBean` backs off.
+
+### `@Transactional`
+- **What rolls back?** Unchecked exceptions and errors by default; checked ones need `rollbackFor`.
+- **`REQUIRED` vs `REQUIRES_NEW`?** Join or start one, vs pause the current one and commit separately.
+- **At scale:** keep it short, no slow API calls or uploads inside, or the connection pool runs out.
+
+### Persistence context and dirty checking
+- **Flush vs commit?** Flush sends SQL and can be rolled back; commit is permanent.
+- **Two users update the same row?** Last write wins. A `@Version` column makes the second one fail, so retry or return 409.
+- **At scale:** page, `flush()` + `clear()`, `readOnly = true` for reads.
+
+### N+1 and lazy loading
+- **How do you detect it?** SQL logs, a query-count test, or one short query repeated in a request.
+- **`JOIN FETCH` with paging?** For collections, Hibernate may load everything and page in memory. Page the IDs first, or use batch fetching.
+- **Why not EAGER to fix `LazyInitializationException`?** Every query pays for it and it can cause N+1. Map to a DTO inside the transaction.
+- **At scale:** 100 extra queries at 500 requests/s is 50,000 extra queries/s.
+
+### Flyway
+- **Rename a column with no downtime?** Add new, write both, copy old data, switch reads, drop the old one in a later release.
+- **Roll back?** Usually a new migration that reverses the change.
+- **At scale:** `CREATE INDEX CONCURRENTLY` (outside a transaction), batched data copies.
+
+### Testing and injection
+- **Mock vs spy?** Full stand-in vs a wrapper around a real object.
+- **100% coverage?** Not the goal: it shows lines ran, not that results were checked.
+- **Two beans of one type?** `@Primary` or `@Qualifier`.
+- **At scale:** fast tests on every push, slow ones in a separate CI stage, reuse Spring contexts.
+
+### Idempotency and the outbox
+- **Why not exactly-once delivery?** A consumer can finish and crash before acknowledging, and the broker can't tell.
+- **Two workers, same video?** Claim it in one statement: `UPDATE ... WHERE id = ? AND status = 'QUEUED'`; continue only if one row changed. Add a timeout for a worker that dies.
+- **Why not publish inside the transaction?** The message can go out and the commit then fail.
+- **Can an outbox send duplicates?** Yes, so the consumer must be idempotent.
+- **At scale:** `FOR UPDATE SKIP LOCKED` for several publishers, or Debezium.

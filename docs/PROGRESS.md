@@ -1,9 +1,9 @@
 # ShrutaBodha: Progress
 
-Last updated: 2026-12-08
+Last updated: 2026-12-24
 
 ## Current phase
-Phase 1 finished (pending commit). Next: Phase 2, `Video` entity
+Phase 2: steps 2.1 and 2.2 done (2.2 on 2026-12-24, 6/6 tests). Next: step 2.3 (`StorageService`). Sprint plan below takes priority until 17 Jan.
 
 ## Done
 - [x] Reviewed the ChatGPT blueprint and agreed the revised plan (see PROJECT_NOTES.md)
@@ -22,6 +22,43 @@ Phase 1 finished (pending commit). Next: Phase 2, `Video` entity
 - [x] `docs/INTERVIEW_PREP.md` created in the repo (D15)
 - [x] Context files mirrored into repo `docs/` and INTERVIEW_PREP.md added to the Claude Project; both kept in sync (PROJECT_NOTES 8b)
 
+## Sprint plan (set 2026-12-23): resume-worthy MVP by 3 Jan, interviews from 4 Jan, rest of the project by 17 Jan
+Assumes full days on 25-27 Dec, 1-3 Jan, 9-10 Jan and the Sankranti break (assumed 15-17 Jan, to confirm), and about 2 hours on the other days. This order takes priority over the phase order until 17 Jan.
+
+- [ ] **23-24 Dec (evenings):** steps 2.2 and 2.3 (2.2 done 24 Dec)
+- [ ] **Fri 25 Dec:** steps 2.4-2.8, upload and status APIs working with tests
+- [ ] **Sat 26 Dec:** RabbitMQ producer, Python consumer, retries, dead-letter queue, duplicate handling
+- [ ] **Sun 27 Dec:** FFmpeg, faster-whisper, transcript saved
+- [ ] **28-31 Dec (evenings):** catch up first, then interview prep on the code built so far, README draft
+- [ ] **Fri 1 Jan:** chunking, embeddings, pgvector retrieval
+- [ ] **Sat 2 Jan:** FastAPI, LLM, Spring chat endpoint with sources
+- [ ] **Sun 3 Jan:** one-page UI, GitHub Actions tests, README with diagram, demo video, resume bullets
+- [ ] **4-8 Jan (evenings):** start applying, interview prep, no new features
+- [ ] **Sat-Sun 9-10 Jan:** Spring Security with JWT, videos owned by users; first mock interview
+- [ ] **11-14 Jan (evenings):** interview prep, fix weak spots from the mock
+- [ ] **Sankranti break, 15-17 Jan:** deployment, small k6 load test with a findings note, final README and resume update. No new features after this.
+
+Sprint mode (proposed): Claude writes config, DTOs, boilerplate and most of the Python; user writes the core logic. Tests cover the important paths. Long notes and revision page updates wait until after the sprint.
+
+**Learning mode (user's choice, 2026-12-23):** Java, Spring Boot and system design are learned through the project, not as separate subjects. Only DSA is separate (cab and breaks at the office). Weekday mornings and evenings, plus weekends, go to the project with Java, Spring Boot, LLD and HLD in interview perspective. Each step: ~15 min concept → build → ~10 min of interview questions on that code, including "what changes at millions of users?". Q&As go into INTERVIEW_PREP.md.
+
+| Step | Java / Spring | System design |
+|---|---|---|
+| 2.2-2.3 repository, storage | JPA, dependency injection, interfaces, Strategy | file storage vs database, ID choice |
+| 2.4-2.8 upload API | transactions, streams/I-O, validation, exceptions | large uploads, consistency across two systems |
+| RabbitMQ | records, thread pools, listener concurrency | queues, retries, idempotency, outbox |
+| Transcription | enums, State pattern | scaling workers, backpressure |
+| Vector search | SQL, indexes, query plans | indexing, partitioning, read scaling |
+| Chat endpoint | HTTP clients, CompletableFuture, virtual threads | timeouts, circuit breaker, caching |
+| JWT | security filter chain | stateless auth, rate limiting |
+| Deployment | profiles, Actuator, JVM memory | load balancing, monitoring, bottlenecks |
+
+LLD in the project: Strategy (storage, LLM client), State (video status), Template Method (processing pipeline), Factory/Builder (messages, DTOs), SOLID throughout.
+
+Not covered by the project, for the January evenings: collections internals (HashMap), deeper concurrency, SQL query practice, other system design questions, classic LLD questions (parking lot, LRU cache, rate limiter). If behind, drop the UI first (demo through Swagger).
+
+Optional, only if ahead: MinIO, JaCoCo deep dive.
+
 ## To do now
 - [x] Maven project loaded in IntelliJ (backend/pom.xml → Add as Maven Project); run config working dir = backend
 - [x] Root `.gitignore` (`.env`, `.idea/`, `*.iml`)
@@ -38,18 +75,34 @@ Phase 1 finished (pending commit). Next: Phase 2, `Video` entity
 
 ## Next
 - [x] Phase 1 lesson part 1: startup sequence from `main()` to "Started", `@SpringBootApplication`, conditional auto-configuration, package by layer vs by feature (2026-11-24)
-- [x] Removed `HELP.md` and `static/` (`templates/` still to delete: check)
+- [x] Removed `HELP.md`, `static/` and `templates/`
 - [x] Actuator added: `/actuator/health` UP with `db`, `diskSpace`, liveness/readiness. Two bugs on the way: bare `spring-boot-actuator` library instead of the starter (404), and `management:` indented under `spring:` (details hidden) (2026-11-30)
 - [x] `PingController` (`GET /ping` → `pong`) in `ping/`, component-scan experiment (moved to `com.outside` → 404 Whitelabel), plus `PingControllerTest` (plain) and `PingControllerWebMvcTest` (`MockMvcTester`). `mvnw test`: 3 tests green, broken on purpose to see them fail (2026-12-07/08)
 - [x] Package structure decided: by feature (D17, 2026-12-08)
-- [ ] Commit `PingController`, its two tests and the doc updates (files are staged, not committed)
-- [ ] Phase 2: `Video` entity, repository, upload API
+- [x] `PingController`, its two tests and doc updates committed as `8707311`
+
+## Phase 2 plan (core backend), one small step at a time
+- [x] **2.1** Flyway `V2__create_videos_table.sql`, `VideoStatus`, `Video` entity (UUID v7, static factory, `protected` no-arg constructor, no setters), `VideoTest`. App starts at schema v2, `validate` passes, `mvnw test` 4/4 green (2026-12-21). Bugs on the way: stray comma → `syntax error at or near "NOT"` (rolled back cleanly); `error_message` left `NOT NULL` (validate doesn't check nullability); `originalFileName` → `original_file_name` mismatch; fixed + `docker compose down -v`. Experiment: `storagePath` → compile error in the test first (Lombok getter renamed), then `missing column [storage_path]` when running the app. Also found commit `8707311` contained the deliberately broken `"pung"` assertion; fixed in the working copy.
+- [x] **2.2** `VideoRepository` (package-private `JpaRepository<Video, UUID>`) + `VideoRepositoryTest` (`@DataJpaTest`, `saveAndFlush` + `clear`, UUID v7, timestamps, status stored as text via native query). Testcontainers (D20): `spring-boot-testcontainers` + `testcontainers-postgresql`, shared `TestcontainersConfiguration`, also used by `contextLoads()`. `mvnw test` 6/6 (2026-12-24). Bugs on the way: merged assertion (`getOriginalFilename()` vs `1_000L`), repository left `public`.
+- [ ] **2.3** `StorageService` interface + `LocalDiskStorageService` (D6)
+- [ ] **2.4** `VideoService` upload logic + Mockito unit tests. Handle the two-system consistency problem (file saved but DB insert fails → orphan file)
+- [ ] **2.5** `VideoController` `POST /api/videos` (multipart) + `@WebMvcTest`
+- [ ] **2.6** Validation (empty file, type, size) + global exception handler in `common/`
+- [ ] **2.7** `GET /api/videos/{id}` status endpoint + tests
+- [ ] **2.8** Try the whole flow with curl / Postman
+
+Schema note for 2.1: blueprint's `s3_bucket` + `s3_key` replaced by one `storage_key` (local disk first, D6); `user_id` left out until auth (Phase 8); timestamps are `TIMESTAMPTZ` mapped to `Instant`; `file_size_bytes BIGINT` (videos can exceed 2 GB; used for quotas, integrity check, API responses).
+
+Open design question for later (transcripts/chunks): map `VideoChunk → Video` as `@ManyToOne(fetch = LAZY)` or store a plain `UUID videoId` (CONCEPT_NOTES §3.5).
 
 ## Open items
 - Claude subscription: set up the Claude Project on the free plan first, buy Pro when daily study begins
 - LLM: Ollama locally, revisit hosted API for deployment
 - Optional cleanup: several old JDKs installed (Microsoft 11, Zulu 17, Oracle 17). Uninstall unused ones later.
 - Optional: VS Code Docker and Python extensions (needed from Phase 5/6)
+- All notes checked and synced (Project and repo `docs/`) on 2026-12-24.
+- **Commit `a0e342f` ("Add videos table...") only contains empty stubs:** the files were staged when created and not re-added after editing, so V2 is an empty file there, `PingControllerTest` still has `"pung"`, and no docs are included. The step 2.2 commit must include everything (`git add backend docs`).
+- Revision notes web page caught up on 2026-12-22 (all Q&As, deep dives §1–6, cheat sheet). Per the sprint plan, further page updates wait until after the sprint (17 Jan), overriding rule 8e meanwhile.
 
 ## Session log
 | Date | Topic | Notes |
@@ -68,3 +121,12 @@ Phase 1 finished (pending commit). Next: Phase 2, `Video` entity
 | 2026-12-06 | Back after a break | Revision of what was done. PingController explained (a practice controller, not a feature). |
 | 2026-12-07 | First unit tests | Test folder mirrors `src/main/java`; Arrange / Act / Assert; plain unit test vs `@WebMvcTest` (Spring Boot 4: `org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`, `MockMvcTester`); why tests needn't be `public`; static imports; third test is `contextLoads()`. |
 | 2026-12-08 | Quiz + D17 | Quiz: component scanning ✅, missing assertion ✅, `@WebMvcTest` vs `@SpringBootTest` taught and explained back. Chose package by feature (D17). Docs synced to repo. Next chat: commit, then Phase 2 (`Video` entity). |
+| 2026-12-08 | Phase 2 start | User asked for slower, more detailed explanations. Phase 2 split into 8 small steps (2.1–2.8). Step 2.1 explained: entity = Java class mapped to a table, table created by Flyway first, `validate` compares the two; `EnumType.STRING`, UUID ids via `GenerationType.UUID`, protected no-arg constructor, no `@Data` on entities, static factory instead of setters. |
+| 2026-12-10 | Teaching style | User shared learning preferences (saved as PROJECT_NOTES 3a: mentor, middle-ground depth, no childish analogies). Step 2.1 re-explained in that style. |
+| 2026-12-16 | 2.1 design questions | UUID 16 vs 8 bytes; files as `bytea` vs storage (rejected, D6 note); why `file_size_bytes` / `BIGINT`; no-arg constructor access levels (corrected: `protected` also allows same-package access). User asked to always explain behaviour at millions of rows too (3a). UUID at scale: random v4 index inserts vs v7 / Snowflake. |
+| 2026-12-17 | Proxies | Hibernate proxies from scratch: eager vs lazy, ByteBuddy subclass, why `protected`/non-final, LazyInitializationException, N+1 and fixes, default fetch types, EAGER ≠ JOIN, persistence context gives one `Video` instance for many joined rows, Spring's `@Transactional` proxies and self-invocation. |
+| 2026-12-18 | Notes + D18/D19 | Chose UUID v7 (D18). Created CONCEPT_NOTES.md (TOAST, persistence context, proxies) and linked interview answers to it with 📖 (D19, rule 8d). INTERVIEW_PREP gained ~12 Q&As (persistence context, dirty checking, batch memory, proxies, N+1, EAGER, UUID v7, TOAST, self-invocation). User writes step 2.1 next. |
+| 2026-12-21 | Step 2.1 done | Wrote V2 + `Video`. Debugged a Flyway syntax error (Postgres rolls back failed DDL), nullability that `validate` misses, camelCase → snake_case naming. Experiment showed errors are caught in layers (compiler → Hibernate validate → tests). Command reference added to CONCEPT_NOTES §4 (Docker, Compose, `docker exec -it`, psql, mvnw, Git; Kubernetes not used). `mvnw test` 4/4. |
+| 2026-12-22 | 2.1 quiz + 2.2 design | Quiz: Q1 partial (validate skips nullability; would fail on first insert), Q2 partial (`down` deletes containers, `-v` the volume; applied migration → checksum), Q3 mostly. Chose Testcontainers (D20). CONCEPT_NOTES §5 (repositories, Testcontainers, `@DataJpaTest`, flush/clear trap). Rule 8e: republish revision page every step (it hadn't been updated since 12-11). |
+| 2026-12-22 | Access modifiers | User confused about where to use which modifier. Added living cheat sheet CONCEPT_NOTES §6 (template: Element / Choice / Who needs access / Why not narrower / Why not wider), Q&A, rule in 8d. Revision web page caught up with everything since 12-11. |
+| 2026-12-24 | Step 2.2 done | Full walkthrough of the test flow (Maven → Surefire → JUnit, new instance per test, 4 levels: plain, `@WebMvcTest`, `@DataJpaTest` + Testcontainers, `@SpringBootTest`, context caching, rollback per test). Clarified: mock vs real object, `@ServiceConnection` = separate DB with the container's own creds, `replace = NONE` stops the swap, Flyway runs by auto-configuration, tests need Docker Desktop but not `docker compose up`. 6/6 green. Notes audit before the commit: CONCEPT_NOTES §7 added, `replace = NONE` explanation corrected, repo copies caught up with the 12-23 changes, stub commit `a0e342f` found. |

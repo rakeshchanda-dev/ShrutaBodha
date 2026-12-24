@@ -15,7 +15,7 @@ class PingControllerTest {
         String result = controller.ping();
 
         //Assert - check the result - taste it
-        assertThat(result).isEqualTo("pung");
+        assertThat(result).isEqualTo("pong");
     }
 
 }

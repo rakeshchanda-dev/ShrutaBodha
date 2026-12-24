@@ -1,4 +1,3 @@
 package com.shrutabodha.backend.video;
 
-public class VideoStatus {
-}
+public enum VideoStatus {UPLOADED, PROCESSING, COMPLETED, FAILED}
