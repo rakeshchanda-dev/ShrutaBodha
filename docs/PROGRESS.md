@@ -1,9 +1,20 @@
 # ShrutaBodha: Progress
 
-Last updated: 2026-12-24
+Last updated: 2026-12-26
 
 ## Current phase
-Phase 2: steps 2.1 and 2.2 done (2.2 on 2026-12-24, 6/6 tests). Next: step 2.3 (`StorageService`). Sprint plan below takes priority until 17 Jan.
+Phase 2: steps 2.1 to 2.3 done (2.3 on 2026-12-26, 3/3 storage tests). Next: step 2.4 (`VideoService`). Sprint plan below takes priority until 17 Jan.
+
+## Start here (next chat)
+1. Steps 2.1 and 2.2 are committed and pushed as `6818680` (checked 2026-12-24, real code included). Nothing to do.
+2. Moved to the 28-31 Dec evenings (building comes first on 26-27 Dec): ask these step 2.2 interview questions one at a time and correct the answers:
+   - What would `VideoRepositoryTest` stop proving without `saveAndFlush` and `clear()`, and why?
+   - Why Testcontainers instead of H2, and what would break on H2 in this project?
+   - With 200 developers and thousands of test runs a day, what goes wrong with one shared test database, how does a container per run fix it, and what does it cost?
+3. Start step 2.4 (`VideoService`). Include cleanup of a half-written file when `store` fails partway (left over from 2.3).
+4. How the user wants to work (set 2026-12-26): the user types all code, Claude never edits code files. Go in small pieces: Claude shows one example, the user writes the next similar one, with less help each step. Explain code line by line in the order it runs. Tests in Arrange / Act / Assert, without lambdas or the Streams API.
+
+Update this section at the end of every chat, so a new chat only needs "continue".
 
 ## Done
 - [x] Reviewed the ChatGPT blueprint and agreed the revised plan (see PROJECT_NOTES.md)
@@ -25,11 +36,12 @@ Phase 2: steps 2.1 and 2.2 done (2.2 on 2026-12-24, 6/6 tests). Next: step 2.3 (
 ## Sprint plan (set 2026-12-23): resume-worthy MVP by 3 Jan, interviews from 4 Jan, rest of the project by 17 Jan
 Assumes full days on 25-27 Dec, 1-3 Jan, 9-10 Jan and the Sankranti break (assumed 15-17 Jan, to confirm), and about 2 hours on the other days. This order takes priority over the phase order until 17 Jan.
 
-- [ ] **23-24 Dec (evenings):** steps 2.2 and 2.3 (2.2 done 24 Dec)
-- [ ] **Fri 25 Dec:** steps 2.4-2.8, upload and status APIs working with tests
-- [ ] **Sat 26 Dec:** RabbitMQ producer, Python consumer, retries, dead-letter queue, duplicate handling
-- [ ] **Sun 27 Dec:** FFmpeg, faster-whisper, transcript saved
-- [ ] **28-31 Dec (evenings):** catch up first, then interview prep on the code built so far, README draft
+Shifted by one day on 2026-12-26 (no work done on 25 Dec). The 28-31 Dec buffer absorbs it, so the 3 Jan target stays.
+
+- [x] **23-24 Dec (evenings):** step 2.2 (2.3 moved to 26 Dec)
+- [ ] **Sat 26 Dec:** steps 2.3-2.8, upload and status APIs working with tests
+- [ ] **Sun 27 Dec:** RabbitMQ producer, Python consumer, retries, dead-letter queue, duplicate handling
+- [ ] **28-31 Dec (evenings):** FFmpeg, faster-whisper, transcript saved; then step 2.2 interview questions if time is left. README draft moves to 3 Jan, other interview prep to 4-8 Jan
 - [ ] **Fri 1 Jan:** chunking, embeddings, pgvector retrieval
 - [ ] **Sat 2 Jan:** FastAPI, LLM, Spring chat endpoint with sources
 - [ ] **Sun 3 Jan:** one-page UI, GitHub Actions tests, README with diagram, demo video, resume bullets
@@ -84,7 +96,7 @@ Optional, only if ahead: MinIO, JaCoCo deep dive.
 ## Phase 2 plan (core backend), one small step at a time
 - [x] **2.1** Flyway `V2__create_videos_table.sql`, `VideoStatus`, `Video` entity (UUID v7, static factory, `protected` no-arg constructor, no setters), `VideoTest`. App starts at schema v2, `validate` passes, `mvnw test` 4/4 green (2026-12-21). Bugs on the way: stray comma → `syntax error at or near "NOT"` (rolled back cleanly); `error_message` left `NOT NULL` (validate doesn't check nullability); `originalFileName` → `original_file_name` mismatch; fixed + `docker compose down -v`. Experiment: `storagePath` → compile error in the test first (Lombok getter renamed), then `missing column [storage_path]` when running the app. Also found commit `8707311` contained the deliberately broken `"pung"` assertion; fixed in the working copy.
 - [x] **2.2** `VideoRepository` (package-private `JpaRepository<Video, UUID>`) + `VideoRepositoryTest` (`@DataJpaTest`, `saveAndFlush` + `clear`, UUID v7, timestamps, status stored as text via native query). Testcontainers (D20): `spring-boot-testcontainers` + `testcontainers-postgresql`, shared `TestcontainersConfiguration`, also used by `contextLoads()`. `mvnw test` 6/6 (2026-12-24). Bugs on the way: merged assertion (`getOriginalFilename()` vs `1_000L`), repository left `public`.
-- [ ] **2.3** `StorageService` interface + `LocalDiskStorageService` (D6)
+- [x] **2.3** `StorageService` interface + `LocalDiskStorageService` (D6), `StorageProperties`, `StorageConfig`, `StorageException`. Tests: store and load, key outside root rejected, delete (3/3, 2026-12-26)
 - [ ] **2.4** `VideoService` upload logic + Mockito unit tests. Handle the two-system consistency problem (file saved but DB insert fails → orphan file)
 - [ ] **2.5** `VideoController` `POST /api/videos` (multipart) + `@WebMvcTest`
 - [ ] **2.6** Validation (empty file, type, size) + global exception handler in `common/`
@@ -101,7 +113,7 @@ Open design question for later (transcripts/chunks): map `VideoChunk → Video` 
 - Optional cleanup: several old JDKs installed (Microsoft 11, Zulu 17, Oracle 17). Uninstall unused ones later.
 - Optional: VS Code Docker and Python extensions (needed from Phase 5/6)
 - All notes checked and synced (Project and repo `docs/`) on 2026-12-24.
-- **Commit `a0e342f` ("Add videos table...") only contains empty stubs:** the files were staged when created and not re-added after editing, so V2 is an empty file there, `PingControllerTest` still has `"pung"`, and no docs are included. The step 2.2 commit must include everything (`git add backend docs`).
+- **Commit `a0e342f` ("Add videos table...") only contains empty stubs:** the files were staged when created and not re-added after editing, so V2 is an empty file there, `PingControllerTest` still has `"pung"`, and no docs are included. Fixed by `6818680`, which has the real code and docs. Lesson: run `git add` again after editing a staged file.
 - Revision notes web page caught up on 2026-12-22 (all Q&As, deep dives §1–6, cheat sheet). Per the sprint plan, further page updates wait until after the sprint (17 Jan), overriding rule 8e meanwhile.
 
 ## Session log

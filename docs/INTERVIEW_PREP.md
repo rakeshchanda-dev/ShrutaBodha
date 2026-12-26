@@ -46,6 +46,16 @@ A: Access from subclasses **and** from any class in the same package. The second
 *In this project:* `Video`'s `protected` no-arg constructor can still be called by other classes in the `video` package, so "use the factory" is partly a convention there.
 📖 [Concept notes: The four levels](CONCEPT_NOTES.md#61-the-four-levels)
 
+**Q: Checked vs unchecked exceptions: what's the difference, and which do you use?**
+A: Checked exceptions (`IOException`, `SQLException`) must be caught or declared with `throws`; the compiler enforces it. Unchecked ones (`RuntimeException`, `Error` and their subclasses) have no such rule. At runtime they behave the same. I use checked only when the direct caller can really recover. For failures it can only report, such as a full disk, I wrap the original in an unchecked exception and handle it in one global handler.
+*In this project:* `StorageException` is unchecked and wraps `IOException`, so `StorageService` doesn't reveal that it uses a disk.
+*Follow-up:* `@Transactional` rolls back on unchecked exceptions by default but commits on checked ones, unless you set `rollbackFor`.
+📖 [Concept notes: Checked and unchecked exceptions](CONCEPT_NOTES.md#8-checked-and-unchecked-exceptions)
+
+**Q: Why pass the original exception as the cause when you wrap it?**
+A: It keeps the original stack trace, printed as `Caused by:`. Without it, the log says "Could not store file" but not why (disk full, no permission).
+📖 [Concept notes: How it works](CONCEPT_NOTES.md#83-how-it-works)
+
 ---
 
 ## 2. Spring Boot

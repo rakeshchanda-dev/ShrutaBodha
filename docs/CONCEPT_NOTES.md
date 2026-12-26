@@ -12,6 +12,7 @@ Each note follows the same order: what it is → why it exists → how it works 
 5. [Spring Data repositories and testing them with Testcontainers](#5-spring-data-repositories-and-testcontainers)
 6. [Access modifiers cheat sheet (living)](#6-access-modifiers-cheat-sheet)
 7. [How a test run works](#7-how-a-test-run-works)
+8. [Checked and unchecked exceptions](#8-checked-and-unchecked-exceptions)
 
 ---
 
@@ -588,3 +589,74 @@ With hundreds of developers, one shared test database means tests overwriting ea
 - Trusting a passing plain unit test to prove the database mapping.
 - Slightly different annotations on every test class: each one costs a new context and container.
 - Committing without running `mvnw test`, or without `git add`: Git commits what was **staged**, not what's on disk.
+
+---
+
+## 8. Checked and unchecked exceptions
+
+### 8.1 What they are
+```
+Throwable
+├── Error                      unchecked: the JVM is in trouble (OutOfMemoryError)
+└── Exception                  checked
+    ├── IOException            checked
+    ├── SQLException           checked
+    └── RuntimeException       unchecked
+        ├── NullPointerException
+        ├── IllegalArgumentException
+        └── StorageException   (ours)
+```
+- **Checked:** `Exception` and its subclasses, except the `RuntimeException` branch. The compiler makes every caller catch it or declare `throws`.
+- **Unchecked:** `RuntimeException`, `Error` and their subclasses. The compiler requires nothing.
+
+The difference exists **only at compile time**. At runtime both are thrown, travel up the call stack and get caught in the same way.
+
+### 8.2 Why both exist
+- **Checked** was meant for failures outside the program's control that a caller can recover from (file missing, network down). The compiler makes sure they aren't forgotten.
+- **Unchecked** was meant for bugs (null, bad argument), which should be fixed in code rather than caught.
+
+In layered applications most callers can't recover from an I/O failure, so modern frameworks use unchecked exceptions for those too. Spring turns the checked `SQLException` into its unchecked `DataAccessException`.
+
+### 8.3 How it works
+```java
+// Checked: each layer must react, even though none can fix a full disk
+String store(...) throws IOException
+void upload(...)  throws IOException   // the service only passes it on
+void handle(...)  throws IOException   // so does the controller
+
+// Unchecked: wrap once at the edge, handle once at the top
+try {
+    Files.copy(content, target);
+} catch (IOException e) {
+    throw new StorageException("Could not store " + key, e);   // e is the cause
+}
+```
+- **Always pass the cause.** It becomes the `Caused by:` part of the stack trace. Without it, "disk full" is lost.
+- **Overriding rule:** an implementation can't throw a checked exception that its interface method doesn't declare. `StorageService` declares none, so the compiler makes `LocalDiskStorageService` wrap `IOException`.
+- **Lambdas:** `Function`, `Supplier` and similar declare no checked exceptions, so code that throws one needs a `try/catch` inside the lambda.
+
+### 8.4 Which one to choose
+| Question | Choose |
+|---|---|
+| Can the direct caller realistically recover, and must it not forget to? | Checked |
+| Is it a bug or a bad argument? | Unchecked |
+| Is it an infrastructure failure that callers can only report? | Unchecked, wrapping the original |
+
+### 8.5 `@Transactional`
+By default Spring **rolls back** on unchecked exceptions and errors, but **commits** on checked ones. A checked exception thrown halfway through a service method can leave half the work saved. Use `@Transactional(rollbackFor = Exception.class)` if you must throw one.
+
+### 8.6 In this project
+- `StorageException extends RuntimeException`. `LocalDiskStorageService` wraps `IOException` in it, so no disk detail leaks through the interface.
+- Planned: `VideoService` (2.4) catches a failed insert on purpose to delete the orphan file, then rethrows. The global handler (2.6) turns exceptions into HTTP responses.
+
+### 8.7 At scale
+- Log each failure **once**, at the top. If every layer logs and rethrows, one error becomes several log entries and false alerts.
+- Creating an exception records the stack trace, which costs far more than a normal return. Don't use exceptions for expected results on busy paths; return an `Optional` or a result object.
+- Separate temporary failures (timeout: retry) from permanent ones (corrupt file: dead-letter queue). Different exception types make that decision simple.
+
+### 8.8 Common mistakes
+- Thinking unchecked means "can't be caught" or "less serious".
+- Saying `Error` is checked. It's unchecked, and normally you don't catch it.
+- An empty `catch` block: the failure disappears.
+- Wrapping without the cause.
+- `catch (Exception e)` everywhere, which hides bugs such as `NullPointerException`.
