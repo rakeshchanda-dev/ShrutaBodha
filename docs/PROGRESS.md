@@ -50,7 +50,7 @@ Shifted by one day on 2026-12-26 (no work done on 25 Dec). The 28-31 Dec buffer 
 - [ ] **11-14 Jan (evenings):** interview prep, fix weak spots from the mock
 - [ ] **Sankranti break, 15-17 Jan:** deployment, small k6 load test with a findings note, final README and resume update. No new features after this.
 
-Sprint mode (proposed): Claude writes config, DTOs, boilerplate and most of the Python; user writes the core logic. Tests cover the important paths. Long notes and revision page updates wait until after the sprint.
+Sprint mode (proposed): Claude writes config, DTOs, boilerplate and most of the Python; user writes the core logic. Tests cover the important paths. Notes and the revision page are updated as questions come up (PROJECT_NOTES 8a, changed 2026-12-26).
 
 **Learning mode (user's choice, 2026-12-23):** Java, Spring Boot and system design are learned through the project, not as separate subjects. Only DSA is separate (cab and breaks at the office). Weekday mornings and evenings, plus weekends, go to the project with Java, Spring Boot, LLD and HLD in interview perspective. Each step: ~15 min concept → build → ~10 min of interview questions on that code, including "what changes at millions of users?". Q&As go into INTERVIEW_PREP.md.
 
@@ -114,7 +114,7 @@ Open design question for later (transcripts/chunks): map `VideoChunk → Video` 
 - Optional: VS Code Docker and Python extensions (needed from Phase 5/6)
 - All notes checked and synced (Project and repo `docs/`) on 2026-12-24.
 - **Commit `a0e342f` ("Add videos table...") only contains empty stubs:** the files were staged when created and not re-added after editing, so V2 is an empty file there, `PingControllerTest` still has `"pung"`, and no docs are included. Fixed by `6818680`, which has the real code and docs. Lesson: run `git add` again after editing a staged file.
-- Revision notes web page caught up on 2026-12-22 (all Q&As, deep dives §1–6, cheat sheet). Per the sprint plan, further page updates wait until after the sprint (17 Jan), overriding rule 8e meanwhile.
+- Revision notes web page caught up on 2026-12-22 (all Q&As, deep dives §1–6, cheat sheet). Updated again on 2026-12-26 with the questions from steps 2.3 and 2.4; page updates continue during the sprint.
 
 ## Session log
 | Date | Topic | Notes |

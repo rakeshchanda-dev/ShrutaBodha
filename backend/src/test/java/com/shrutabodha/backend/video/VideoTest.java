@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class VideoTest {
 
     @Test
-    void newUploadedVideoHasUploadStatusAndGivenDetails(){
+    void newUploadVideoHasUploadedStatusAndGivenDetails(){
         Video video=Video.uploaded("talk.mp4","video/mp4",1_000L,"videos/talk.mp4");
 
         assertThat(video.getStatus()).isEqualTo(VideoStatus.UPLOADED);

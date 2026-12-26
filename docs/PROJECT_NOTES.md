@@ -123,6 +123,7 @@ From Phase 1 on, every feature ships with its tests (D16, rule 8c).
 - **Whenever a topic, decision, bug or concept with an interview angle comes up, add a Q&A to it** in the right section (Java, Spring Boot, JPA and Hibernate, Flyway, PostgreSQL, Docker, Git and configuration, Troubleshooting, and later: LLD and design patterns, Unit testing, Messaging, Security, System design, RAG and AI, Deployment and performance). Create a new section when a new topic starts.
 - Keep answers short enough to say out loud. Add an "In this project" note where the answer maps to real code or a real problem we hit.
 - **When a matching section exists in `CONCEPT_NOTES.md`, end the answer with a 📖 link to it** (relative link with the section anchor, e.g. `📖 [Concept notes: TOAST](CONCEPT_NOTES.md#1-toast)`). If a topic was explained in depth in chat but has no note yet, add the note too (8d).
+- **Every concept question the user asks gets recorded without being asked (set 2026-12-26):** a short answer here, the detail in CONCEPT_NOTES.md, and a card on the revision page, each with an example from the existing code. Do it at the latest when the current small step finishes, so no question is lost. "Why" questions such as "why is `uploaded` static?" are exactly the kind to keep.
 - Don't duplicate questions: refine an existing answer instead.
 - If the repo folder is connected to the chat, Claude edits the file directly. If not, Claude gives the new Q&As in the reply for the user to paste in.
 - The file is committed with the code.
@@ -149,7 +150,7 @@ From Phase 1 on, every feature ships with its tests (D16, rule 8c).
 ## 8e. Rule: revision notes web page
 - The [revision notes page](https://claude.ai/artifact/SzndZDJgrwQWiJhwuX7114) (4b) is built from INTERVIEW_PREP.md and CONCEPT_NOTES.md.
 - **Claude republishes it at the end of every step** (when the step's commit is prepared), adding the new Q&As and concept notes, and records the date in 4b. If it can't, it says so and lists it in PROGRESS open items.
-- **Paused during the sprint (until 17 Jan 2027, see PROGRESS.md):** page updates wait unless the user asks.
+- **No longer paused during the sprint (changed 2026-12-26):** the user wants every question on the page as the project goes (8a).
 
 ## 8d. Rule: concept notes (D19)
 - `CONCEPT_NOTES.md` holds detailed explanations of concepts, one numbered section each. INTERVIEW_PREP.md stays short and links to them.

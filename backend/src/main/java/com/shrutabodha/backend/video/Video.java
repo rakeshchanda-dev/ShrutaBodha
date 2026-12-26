@@ -47,8 +47,8 @@ public class Video{
     @Column(nullable=false)
     private Instant updatedAt;
 
-    public static Video uploaded(String originalFilename,String contentType,
-                                 long fileSizeBytes,String storageKey){
+    public static Video uploaded(String originalFilename, String contentType,
+                                 long fileSizeBytes, String storageKey){
         Video video=new Video();
         video.originalFilename =originalFilename;
         video.contentType=contentType;

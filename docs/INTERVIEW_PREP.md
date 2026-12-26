@@ -18,7 +18,8 @@ Each answer is short enough to say out loud in an interview. "In this project" n
 8. [Troubleshooting habits](#8-troubleshooting-habits)
 9. [Unit testing](#9-unit-testing)
 10. [Most-asked questions: follow-ups and at scale](#10-most-asked-questions-follow-ups-and-at-scale)
-11. Later sections (added as we reach them): LLD and design patterns, Messaging (RabbitMQ), Security (Spring Security + JWT), System design (HLD), RAG and AI integration, Deployment and performance
+11. [Design and file storage](#11-design-and-file-storage)
+12. Later sections (added as we reach them): more LLD and design patterns, Messaging (RabbitMQ), Security (Spring Security + JWT), System design (HLD), RAG and AI integration, Deployment and performance
 
 **Priorities:** the revision notes page marks every question Must know, Good to know or Rarely asked. Section 10 covers the ones to prepare first.
 
@@ -55,6 +56,20 @@ A: Checked exceptions (`IOException`, `SQLException`) must be caught or declared
 **Q: Why pass the original exception as the cause when you wrap it?**
 A: It keeps the original stack trace, printed as `Caused by:`. Without it, the log says "Could not store file" but not why (disk full, no permission).
 📖 [Concept notes: How it works](CONCEPT_NOTES.md#83-how-it-works)
+
+**Q: What is a static factory method, and why is it static?**
+A: A method whose job is to create an object in a correct state. It's static because no object exists yet to call it on, so you call it on the class. Compared with setters, it can't leave a required field empty; compared with a constructor, it has a name that says what you get.
+*In this project:* `Video.uploaded(originalFilename, contentType, fileSizeBytes, storageKey)` always sets the status to `UPLOADED`. With `new Video()` and setters, forgetting `setStatus` would only show up when the insert fails. `UUID.randomUUID()` is a static factory too, while `video.getStatus()` is an instance method because each video has its own status.
+📖 [Concept notes: Entity and service roles](CONCEPT_NOTES.md#93-entity-and-service-roles)
+
+**Q: What does Java generate for a record?**
+A: A `private final` field per component, a constructor taking all of them, an accessor per component named after it (`root()`, not `getRoot()`), and `equals`, `hashCode` and `toString`. Records suit immutable data carriers. They can't be JPA entities.
+*In this project:* `record StorageProperties(Path root)` holds the storage folder; the service reads it with `properties.root()`.
+
+**Q: Why are methods `public` inside a package-private class?**
+A: Interface methods are implicitly public, and an implementation can't reduce visibility, so the compiler requires it. It's also useful: other packages can't name the class, but they call its methods through the public interface.
+*In this project:* `LocalDiskStorageService` is package-private and `VideoService`, in another package, calls `store` through `StorageService`. The helper `resolve` isn't in the interface, so it's `private`.
+📖 [Concept notes: Access modifiers cheat sheet](CONCEPT_NOTES.md#6-access-modifiers-cheat-sheet)
 
 ---
 
@@ -104,6 +119,10 @@ A: Most often the class is outside the main class's package, so component scanni
 **Q: Why doesn't `@Transactional` work when one method calls another `@Transactional` method in the same class?**
 A: Spring implements `@Transactional` (and `@Cacheable`, `@Async`) by wrapping the bean in a proxy, a generated subclass or interface implementation that starts the transaction and then calls your method. Other beans call the proxy. A call from inside the same class goes through `this`, the real object, so it skips the proxy and no transaction starts. For the same reason, `final` and `private` methods aren't intercepted. Fixes: move the method to another bean, or put `@Transactional` on the outer method.
 📖 [Concept notes: Same mechanism in Spring](CONCEPT_NOTES.md#36-same-mechanism-in-spring)
+
+**Q: How do you bind your own settings from `application.yml` to a Java object?**
+A: Put `@ConfigurationProperties(prefix = "...")` on a class or record and register it, for example with `@EnableConfigurationProperties`. Spring matches keys to names, converts types and makes the object a bean you can inject. The annotation alone doesn't register it. It's better than many `@Value` fields when settings belong together.
+*In this project:* `storage.root` → `StorageProperties(Path root)`, registered by `StorageConfig`, passed into the constructor of `LocalDiskStorageService`.
 
 ---
 
@@ -395,6 +414,22 @@ A: Starting a context is the slow part, so Spring reuses one for every test clas
 *In this project:* the JPA slice and the full app are two contexts, so one run starts two Postgres containers.
 📖 [Concept notes: Contexts and containers](CONCEPT_NOTES.md#75-contexts-and-containers)
 
+**Q: How do you test a private method?**
+A: Through the public method that uses it. Tests should check what a class does, not how, so you can rename or rewrite private code without breaking them. If a private method seems to need its own tests, it may belong in its own class.
+*In this project:* the root-folder check in `resolve` is tested by calling `load("../secret.txt")`.
+
+**Q: How do you test that a method throws, and what can go wrong?**
+A: Catch the exception in the Act step and check it in the Assert step, or use `assertThatThrownBy`. An exception that leaves the test method marks the test as an error. Check the message as well as the type, or the test can pass for the wrong reason.
+*In this project:* without the check in `resolve`, `load("../secret.txt")` would still throw a `StorageException` because the file is missing. Asserting on `"Invalid storage key"` proves it was the check.
+
+**Q: In Mockito, what's the difference between `when` and `verify`?**
+A: `when(...)` goes before the call and sets a rule: if this is called, return or throw that. `verify(...)` goes after it and checks that a method was called a given number of times with given arguments. A mock is a log of calls, not a real object with state, so ask "which calls were made?", not "what's the state now?".
+*In this project:* when `save` fails, `VideoServiceTest` verifies `delete("videos/abc.mp4")` was called once. `verify(storageService, times(0)).store(...)` would fail, because the file was stored before it was deleted and the log keeps both calls. That the file is really gone is proved with real storage in `LocalDiskStorageServiceTest`.
+📖 [Concept notes: Mock or real object](CONCEPT_NOTES.md#74-mock-or-real-object)
+
+**Q: Why avoid wildcard (`*`) imports?**
+A: Explicit imports show where each name comes from and avoid clashes, such as `List` in both `java.util` and `java.awt`. It's about readability; wildcards don't slow the app down.
+
 ---
 
 ## 10. Most-asked questions: follow-ups and at scale
@@ -471,3 +506,38 @@ Say "I'm building" for any part that isn't done yet.
 - **Why not publish inside the transaction?** The message can go out and the commit then fail.
 - **Can an outbox send duplicates?** Yes, so the consumer must be idempotent.
 - **At scale:** `FOR UPDATE SKIP LOCKED` for several publishers, or Debezium.
+
+---
+
+## 11. Design and file storage
+
+**Q: Why put file storage behind an interface?**
+A: The caller depends on "something that stores files", not on a disk. A new implementation can replace the old one without changing the caller. That's the Strategy pattern plus Dependency Inversion, and it makes the caller easy to test with a mock.
+*In this project:* `VideoService` only knows `StorageService`. `LocalDiskStorageService` can later be replaced by a MinIO or S3 version. No `Path`, `File` or `IOException` appears in the interface.
+📖 [Concept notes: Storing files](CONCEPT_NOTES.md#9-storing-files-storageservice-and-videoservice)
+
+**Q: What is path traversal and how do you prevent it?**
+A: An attack where a file name such as `../../secret.txt`, or a full path, escapes the intended folder. Generate file names yourself, and before touching a file, normalize the path and check it's still inside the root folder.
+*In this project:* `resolve` does `root.resolve(key).normalize()` and then `startsWith(root)`. Java's `Path.resolve` ignores the root completely if the key is an absolute path, so starting from the root isn't enough.
+📖 [Concept notes: Path traversal](CONCEPT_NOTES.md#94-path-traversal)
+
+**Q: The file and the database row must both be saved. What if one fails?**
+A: A disk and a database can't share one transaction, so choose the order and clean up. Save the file first: if that fails, no row is written. If the insert then fails, delete the file and rethrow.
+*In this project:* `VideoService.upload` calls `store`, then `save`, with a `catch` that deletes the file.
+*Follow-up:* if the app crashes in between, the `catch` never runs, so large systems also run a job that removes files with no row.
+📖 [Concept notes: Two systems, no shared transaction](CONCEPT_NOTES.md#95-two-systems-no-shared-transaction)
+
+**Q: `Video.uploaded(...)` and `videoService.upload(...)`: why both?**
+A: The entity method creates a correct object in memory and touches nothing else. The service method coordinates the steps: store the file, create the object, save the row, handle failure. Entities protect their own rules; services coordinate.
+📖 [Concept notes: Entity and service roles](CONCEPT_NOTES.md#93-entity-and-service-roles)
+
+**Q: Why does the service take an `InputStream` and plain values instead of `MultipartFile`?**
+A: `MultipartFile` is a web class. With plain values the service works the same for a controller, a test or a queue consumer. A stream also keeps memory flat, while a `byte[]` would load a whole 2 GB video.
+*In this project:* the controller (2.5) will call `upload(file.getInputStream(), file.getOriginalFilename(), file.getContentType(), file.getSize())`.
+
+**Q: What is a content type, and can you trust it?**
+A: The MIME type of the data, such as `video/mp4`. The browser sends it with the upload, and you send it back when serving the file. The client can send any value, so treat it as a first check, not proof.
+*In this project:* `videos.content_type`, passed through from the caller and never hard-coded.
+
+**Q: Tell me about a small bug that gave no error.**
+A: `store(content, extension)` was called twice in `VideoService.upload`. The first call read the stream to the end, so the second wrote an empty file that no row pointed to. Nothing failed. A stream can normally be read only once, and a mock test that checks `store` was called exactly once would catch it.

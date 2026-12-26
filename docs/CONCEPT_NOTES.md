@@ -13,6 +13,7 @@ Each note follows the same order: what it is → why it exists → how it works 
 6. [Access modifiers cheat sheet (living)](#6-access-modifiers-cheat-sheet)
 7. [How a test run works](#7-how-a-test-run-works)
 8. [Checked and unchecked exceptions](#8-checked-and-unchecked-exceptions)
+9. [Storing files: StorageService and VideoService](#9-storing-files-storageservice-and-videoservice)
 
 ---
 
@@ -518,13 +519,19 @@ Every widening is a promise: once other packages use something, narrowing it lat
 | Test classes and `@Test` methods | package-private | JUnit (reflection) | `private`: JUnit 5/6 refuses to run private tests | `public`: noise, a JUnit 4 leftover |
 | `@Autowired` fields in tests | package-private | Spring (reflection) | `private` also works; package-private is the common test style | `public`: noise. Production code uses constructor injection with `private final` fields instead |
 | `TestcontainersConfiguration` class | `public` | Test classes in **other** packages (`video/`) via `@Import` | Package-private: `VideoRepositoryTest` (package `video`) couldn't reference it | n/a |
+| `StorageService` interface | `public` | `VideoService`, in another package | Package-private: `video` couldn't use it | n/a |
+| `LocalDiskStorageService` class | package-private | Spring only; callers use the interface | Already the narrowest for a top-level type | `public`: others could depend on the disk version directly |
+| Its `store`, `load`, `delete` | `public` | Callers, through the interface | The compiler refuses: interface methods are public | n/a |
+| Its helper `resolve` | `private` | Only this class | Already the narrowest | Wider would expose real disk paths |
+| `StorageProperties`, `StorageConfig` | package-private | Spring; `LocalDiskStorageService` | Already the narrowest for a top-level type | `public`: other features could read storage settings |
+| `StorageException` class | `public` | `VideoService`, global handler (2.6) | Other packages couldn't catch it | n/a |
+| `VideoService` class | package-private | `VideoController`, same package | Already the narrowest for a top-level type | Widen only when another feature needs it |
+| Service dependencies | `private final` | The class itself | Already the narrowest | Wider or non-final: others could replace them |
 | `@Bean` methods | package-private | Spring (reflection) | `private` `@Bean` methods aren't allowed in proxied `@Configuration` classes; package-private is the narrowest safe choice everywhere | `public`: noise |
 
 **Planned (rows get confirmed when we write them):**
 | Element | Expected choice | Reason |
 |---|---|---|
-| `VideoService` class (2.4) | `public` if other features call it, else package-private | It's the feature's entry point for other modules |
-| Service dependencies (repository, storage) | `private final`, set by the constructor | Immutable after construction, visible in the constructor, easy to pass mocks in tests |
 | `VideoController` + handler methods (2.5) | package-private | Only Spring MVC calls them (reflection); no Java code should |
 | DTOs (2.5) | decided per DTO | `public` only if they cross package boundaries |
 
@@ -569,6 +576,18 @@ Use the lowest level that can catch the bug: lower is faster and points more pre
 
 ### 7.4 Mock or real object
 A **mock** replaces a *dependency* of the class under test. `Video` has no dependencies, so `VideoTest` uses a real one. `status` is `UPLOADED` as soon as the factory runs; `id` stays `null` until Hibernate persists the object.
+
+**Using a mock** (from `VideoServiceTest`):
+```java
+when(storageService.store(content, "mp4")).thenReturn("videos/abc.mp4");   // before: set a rule
+videoService.upload(content, "Talk.MP4", "video/mp4", 10L);                // the real service runs
+verify(storageService, times(1)).store(content, "mp4");                    // after: check the calls
+```
+- A call that matches no rule returns `null` (or `0`, `false`, an empty list).
+- `verify` counts calls **with those exact arguments**. `times(0)` means it must never happen.
+- A mock keeps a log of calls. `delete` doesn't erase an earlier `store`.
+- `when(...)` without `thenReturn` or `thenThrow` compiles but fails with `UnfinishedStubbingException`.
+- `mock(StorageService.class)` needs the type name, not the variable `storageService`.
 
 ### 7.5 Contexts and containers
 - `@ServiceConnection` points the `DataSource` at the **container's** own database, user, password and random port. It is not `shrutadb` on 5434, so tests never touch dev data.
@@ -660,3 +679,71 @@ By default Spring **rolls back** on unchecked exceptions and errors, but **commi
 - An empty `catch` block: the failure disappears.
 - Wrapping without the cause.
 - `catch (Exception e)` everywhere, which hides bugs such as `NullPointerException`.
+
+---
+
+## 9. Storing files: StorageService and VideoService
+
+### 9.1 The flow
+```
+App start:  application.yml (storage.root) → StorageProperties → StorageConfig registers it
+            → LocalDiskStorageService constructor saves root
+
+Upload:     VideoController (2.5) → videoService.upload(content, filename, contentType, size)
+              1. extensionOf("Talk.MP4")      → "mp4"
+              2. storageService.store(...)    → file on disk, returns "videos/3f2a.mp4"
+              3. Video.uploaded(...)          → object in memory, status UPLOADED
+              4. videoRepository.save(video)  → row in Postgres
+```
+
+### 9.2 Inside `store`
+- **Check the extension** (`[a-z0-9]{1,10}`): it comes from the user's file name.
+- **Generate the name** with `UUID.randomUUID()`: no clashes, and no user text in the path.
+- **Return a relative key**, not `C:\...`, so the row stays valid if the folder moves or storage becomes S3.
+- **Copy from an `InputStream`** in small chunks, so memory stays flat for a 2 GB video.
+- **Wrap `IOException`** in `StorageException` with the cause (§8).
+
+### 9.3 Entity and service roles
+| | `Video.uploaded(...)` | `videoService.upload(...)` |
+|---|---|---|
+| Job | Create a correct `Video` in memory | Run the whole upload |
+| Touches disk or database | No | Yes, both |
+| Kind | Static factory method | Instance method on a Spring bean |
+
+`uploaded` is **static** because no `Video` exists yet to call it on:
+```java
+Video video = Video.uploaded(...);   // called on the class: creates the object
+video.getStatus();                   // called on the object: each video has its own status
+```
+It replaces `new Video()` plus setters, where forgetting `setStatus` would only fail at the insert. Write `Video.uploaded(...)` rather than a static import: `uploaded(...)` alone looks like a method of `VideoService`.
+
+### 9.4 Path traversal
+```
+root       C:\Users\you\shrutabodha-storage
+key        ../secret.txt
+normalize  C:\Users\you\secret.txt          ← outside root, rejected
+```
+- **Normalize first, then check.** Before normalizing, the path still starts with the root.
+- **An absolute key ignores the root:** `root.resolve("C:\\Windows\\x")` returns `C:\Windows\x`.
+- `store` builds its own key, so the check matters for `load` and `delete`, whose key comes from outside the class.
+
+### 9.5 Two systems, no shared transaction
+| What fails | Result | Handling |
+|---|---|---|
+| `store` | No row, because the exception stops the method | The user retries |
+| `save` | File without a row (orphan) | `catch`: delete the file, rethrow |
+| App crashes between them | Orphan file | Scheduled cleanup job |
+
+The file goes first because an orphan only wastes space, while a row without a file is a broken video.
+
+### 9.6 At scale
+- With several app servers, a file on one server's disk is invisible to the others, so storage moves to S3 or MinIO.
+- Clients upload straight to object storage with a pre-signed URL, so large files skip the backend.
+- Object storage keeps several copies, so a dead disk doesn't lose videos.
+
+### 9.7 Common mistakes
+- **Reading a stream twice.** A second `store(content, ...)` writes an empty file and gives no error, because the first call read everything.
+- Catching the `save` failure without rethrowing: the caller thinks the upload worked.
+- Hard-coding `"video/mp4"` instead of passing `contentType` through.
+- Using the user's file name as the file's name on disk.
+- Passing `MultipartFile` into the service, which ties it to the web layer.
