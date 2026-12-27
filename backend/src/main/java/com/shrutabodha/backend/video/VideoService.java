@@ -19,6 +19,13 @@ class VideoService {
     }
 
     Video upload(InputStream content,String originalFileName,String contentType,long fileSizeBytes){
+        if(fileSizeBytes==0){
+            throw new InvalidVideoException("The file is empty");
+        }
+        if(contentType==null || !contentType.startsWith("video/")){
+            throw new UnsupportedVideoTypeException("Only video files are allowed");
+        }
+
         String extension=extensionOf(originalFileName);
         String storageKey=storageService.store(content, extension);
 

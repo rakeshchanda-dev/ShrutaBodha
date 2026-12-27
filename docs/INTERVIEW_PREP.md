@@ -577,3 +577,38 @@ A: The size limits, `spring.servlet.multipart.max-file-size` (default 1 MB) and 
 **Q: `@Mock` or `mock(...)` vs `@MockitoBean`?**
 A: `mock(...)` creates a fake you pass in yourself. `@MockitoBean` also puts it into the Spring context, so Spring can inject it.
 *In this project:* `VideoServiceTest` builds the service with `new`, so it uses `mock(...)`. In `VideoControllerTest`, Spring builds the controller, so it uses `@MockitoBean`.
+
+**Q: What is separation of concerns?**
+A: Each part of the code has one kind of job and doesn't know how the others do theirs. A quick test: if one thing changes, you should open one class.
+*In this project:* the controller handles HTTP, `VideoService` the rules, `StorageService` files, `VideoRepository` the database. The controller unpacks `MultipartFile` into plain values on the way in and turns `Video` into `VideoResponseDTO` on the way out, so web types never reach the service.
+📖 [Concept notes: Separation of concerns](CONCEPT_NOTES.md#111-separation-of-concerns)
+
+**Q: How do you handle errors in a REST API?**
+A: The service throws exceptions named after the problem. One `@RestControllerAdvice` class maps each to a status code and a consistent body, such as Spring's `ProblemDetail`. Controllers need no `try/catch`.
+*In this project:* `InvalidVideoException` → 400, `UnsupportedVideoTypeException` → 415, in `GlobalExceptionHandler`.
+*Follow-up:* `@ResponseStatus` on the exception is quicker, but it puts HTTP into business code and spreads the status codes over many classes.
+📖 [Concept notes: Global exception handling](CONCEPT_NOTES.md#112-global-exception-handling)
+
+**Q: Does a global exception handler cover exceptions from the service and storage layers?**
+A: Yes, if they started from a web request. The exception travels up from storage to service to controller, and Spring gives it to the handler. A lower layer catches it itself only when it can do something useful, such as wrapping it or cleaning up. Background jobs have no controller, so they need their own handling.
+*In this project:* `LocalDiskStorageService` wraps `IOException`, `VideoService` deletes the orphan file and rethrows, and everything else lets it go up.
+
+**Q: Which error details do you send to the client?**
+A: For a user error (4xx), the message, because it helps them fix it. For a server error (5xx), a general message, with the full exception in the log, so internals don't leak.
+*In this project:* an empty file returns "The file is empty"; a `StorageException` returns a general 500 and is logged with its cause.
+
+**Q: When do you use `verifyNoInteractions`?**
+A: When nothing at all should be called on a mock, for example when bad input is rejected early. To check one particular call, use `verify` with `times(n)`.
+*In this project:* `rejectsEmptyFile` checks that neither the storage nor the repository was touched.
+
+**Q: When does an exception need a cause, and when an empty constructor?**
+A: Pass the cause when you throw inside a `catch`, because there's an original error to keep. Inside an `if` there isn't one, so a message is enough. An empty constructor isn't useful for exceptions, because it says nothing about what went wrong. JPA entities do need one.
+*In this project:* `StorageException` has both constructors, because `store` throws from a `catch` and `resolve` from an `if`. `InvalidVideoException` only has the message one.
+
+**Q: How do you avoid over-engineering?**
+A: Add a layer only when it solves a problem you can name. Unused code and options wait until something needs them (YAGNI, "You Aren't Gonna Need It").
+*In this project:* `StorageService` is an interface because S3 is planned. `VideoService` has no interface, because it has one implementation and no reason for another. The app is one deployable, not microservices.
+
+**Q: What is a guard clause?**
+A: A check at the top of a method that leaves early on bad input, so the main logic isn't nested and nothing needs undoing.
+*In this project:* `upload` checks for an empty file and a non-video before `store` runs. A *missing* file is already rejected by Spring with 400; an *empty* one (0 bytes) isn't, so we check it.

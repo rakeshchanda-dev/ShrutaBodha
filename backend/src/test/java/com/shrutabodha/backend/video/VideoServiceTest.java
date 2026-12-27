@@ -9,13 +9,12 @@ import java.io.InputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
-
 import static org.mockito.ArgumentMatchers.any;
-
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 
 public class VideoServiceTest {
@@ -67,6 +66,43 @@ public class VideoServiceTest {
         assertThat(thrown).isNotNull();
         verify(storageService,times(1)).delete("videos/abc.mp4");
 
+    }
+
+    @Test
+    void rejectsEmptyFile(){
+        //Arrange
+        InputStream content = new ByteArrayInputStream(new byte[0]);
+        InvalidVideoException thrown = null;
+
+        //Act
+        try{
+            videoService.upload(content, "talk.mp4","video/mp4",0L);
+        }catch(InvalidVideoException e){
+            thrown =e;
+        }
+
+        //Assert
+        assertThat(thrown).isNotNull();
+        verifyNoInteractions(storageService, videoRepository);
+
+    }
+
+    @Test
+    void rejectUnsupportedFile(){
+        //Arrange
+        InputStream content =new ByteArrayInputStream("fake pdf".getBytes());
+        UnsupportedVideoTypeException thrown =null;
+
+        //Act
+        try{
+            videoService.upload(content,"abc.pdf","application/pdf",2L);
+        }catch(UnsupportedVideoTypeException e){
+            thrown = e;
+        }
+
+        //Assert
+        assertThat(thrown).isNotNull();
+        verifyNoInteractions(storageService, videoRepository);
     }
 
 }

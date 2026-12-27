@@ -15,6 +15,7 @@ Each note follows the same order: what it is → why it exists → how it works 
 8. [Checked and unchecked exceptions](#8-checked-and-unchecked-exceptions)
 9. [Storing files: StorageService and VideoService](#9-storing-files-storageservice-and-videoservice)
 10. [The upload API and patterns in use](#10-the-upload-api-and-patterns-in-use)
+11. [Layers, errors and validation](#11-layers-errors-and-validation)
 
 ---
 
@@ -798,3 +799,72 @@ Large files go straight from the client to object storage with a pre-signed URL.
 - Sending GET instead of POST: 405.
 - Returning the entity, which exposes `storageKey`.
 - Asserting only `isNotNull()` on a reply: it passes for any status.
+
+---
+
+## 11. Layers, errors and validation
+
+### 11.1 Separation of concerns
+| Layer | Its only job | Must not know |
+|---|---|---|
+| `VideoController` | Addresses, multipart, JSON, status codes | How files or rows are saved |
+| `VideoService` | The rules: check, save, clean up | HTTP, JSON, status codes |
+| `StorageService` | Files | What a video is |
+| `VideoRepository` | The database | Anything above it |
+
+```
+MultipartFile ── controller unpacks ──► InputStream, String, String, long ──► service
+VideoResponseDTO ◄── controller converts ── Video ◄────────────────────────── service
+```
+A folder import or a queue message has no `MultipartFile` and no status codes, so a service without them can be reused.
+
+### 11.2 Global exception handling
+```
+VideoService throws InvalidVideoException("The file is empty")
+  → passes through the controller (unchecked, no try/catch)
+  → GlobalExceptionHandler → 400 + { "detail": "The file is empty" }
+```
+```java
+@RestControllerAdvice                                   // for all controllers
+class GlobalExceptionHandler {
+    @ExceptionHandler(InvalidVideoException.class)      // runs for this exception
+    ProblemDetail handleInvalidVideo(InvalidVideoException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+}
+```
+| | `@ResponseStatus` on the exception | Global handler |
+|---|---|---|
+| Effort | One line | One class |
+| Status codes | Spread over many classes | In one place |
+| Business code knows HTTP | Yes | No |
+
+Different exception types exist so that each can have its own status: 400 for an empty file, 415 for a non-video.
+
+### 11.3 Which constructor does an exception need?
+Write the `throw` first, then the constructor it needs.
+
+| Where you throw | Constructor | Example |
+|---|---|---|
+| Inside a `catch` | message and cause | `throw new StorageException("Could not store " + key, e);` |
+| Inside an `if` | message only | `throw new InvalidVideoException("The file is empty");` |
+
+Empty constructors are for JPA entities (`protected`), not exceptions. Java adds one only when you write no constructor at all.
+
+### 11.4 Missing file or empty file
+| Case | Caught by |
+|---|---|
+| No `file` part in the request | Spring → 400 |
+| `file` is there with 0 bytes | Our check in `upload` → 400 |
+| Too big | Spring → 413 |
+
+Guard clauses go first in `upload`, before `store`, so there's nothing to clean up.
+
+### 11.5 Enough separation, not too much
+Ask what real problem a split solves. Worth it here: controller and service, the DTO, the global handler, the `StorageService` interface. Skipped on purpose: an interface for `VideoService`, microservices, unused constructors (YAGNI).
+
+### 11.6 Common mistakes
+- Putting `HttpStatus` into service code or exceptions.
+- `@ResponseStatus(reason = "...")` on an exception: the same text every time, and your own message is lost.
+- Checking `contentType.startsWith(...)` before checking for `null`.
+- Trusting the content type as proof: the client can send any value.

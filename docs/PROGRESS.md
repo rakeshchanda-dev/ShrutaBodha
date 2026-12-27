@@ -14,6 +14,11 @@ Phase 2: steps 2.1 to 2.5 done (2.5 on 2026-12-27, 13 tests in total, a real vid
 3. Start step 2.6 (validation, `GlobalExceptionHandler` in `common/`). Still open from 2.3: cleanup of a half-written file when `store` fails partway.
 4. How the user wants to work (set 2026-12-26): the user types all code, Claude never edits code files. Go in small pieces: Claude shows one example, the user writes the next similar one, with less help each step. Explain code line by line in the order it runs. Tests in Arrange / Act / Assert, without lambdas or the Streams API. No wildcard imports. Whenever a design pattern is used, name it, say what problem it solves and how to say it in an interview, and include a `// Pattern: <name> - <why>` comment in the code given to the user. Explain every command (Docker, psql, Git, Maven, curl) piece by piece each time it is given, and explain code line by line, even if it was explained before: the user wants the repetition for revision. DTO names end in `DTO`.
 
+**Revisit list (not fully clear yet; bring each back briefly when the code uses it, don't drill it):**
+- Global exception handler: how an exception travels up from storage → service → controller → `GlobalExceptionHandler`. Revisit in Postman during 2.6, and with `VideoNotFoundException` (404) in 2.7.
+- When a lower layer should catch an exception itself, and why `StorageException` gets a general 500 plus a log entry. Revisit with the RabbitMQ consumer, which has no controller above it.
+- Checked and unchecked exceptions. Revisit whenever a `throws` or a wrapped exception appears.
+
 Update this section at the end of every chat, so a new chat only needs "continue".
 
 ## Done
