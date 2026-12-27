@@ -16,6 +16,7 @@ Each note follows the same order: what it is → why it exists → how it works 
 9. [Storing files: StorageService and VideoService](#9-storing-files-storageservice-and-videoservice)
 10. [The upload API and patterns in use](#10-the-upload-api-and-patterns-in-use)
 11. [Layers, errors and validation](#11-layers-errors-and-validation)
+12. [Reading videos: get by ID and pagination](#12-reading-videos-get-by-id-and-pagination)
 
 ---
 
@@ -868,3 +869,49 @@ Ask what real problem a split solves. Worth it here: controller and service, the
 - `@ResponseStatus(reason = "...")` on an exception: the same text every time, and your own message is lost.
 - Checking `contentType.startsWith(...)` before checking for `null`.
 - Trusting the content type as proof: the client can send any value.
+
+---
+
+## 12. Reading videos: get by ID and pagination
+
+### 12.1 Get by ID
+```
+GET /api/videos/{id}
+  found      → 200 + { id, originalFilename, status }
+  not found  → service throws VideoNotFoundException → GlobalExceptionHandler → 404
+  id is "abc" → Spring replies 400 (not a UUID)
+```
+```java
+Optional<Video> found = videoRepository.findById(id);   // a box: a video, or empty
+if (found.isEmpty()) {
+    throw new VideoNotFoundException("Video not found with id: " + id);
+}
+return found.get();                                      // safe: just checked
+```
+
+### 12.2 Pagination
+`offset = page × size`. With 3 videos and `size=2`:
+```
+page=0 → skip 0, take 2 → c, b
+page=1 → skip 2, take 2 → a
+totalVideos = 3, totalPages = 2
+```
+```java
+Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+Page<Video> found = videoRepository.findAll(pageable);
+```
+- Spring runs two queries: `SELECT ... ORDER BY id DESC LIMIT 2 OFFSET 0` and `SELECT count(*)`.
+- **Always sort.** Without `ORDER BY`, rows can come in any order, so one could appear on two pages.
+- `@Min(0) page`, `@Min(1) @Max(100) size`: bad values get 400.
+- In `VideoPageDTOTest` there's no database, so the total is given by hand: `new PageImpl<>(videosOnThisPage, PageRequest.of(0, 2), 3)`.
+
+### 12.3 At scale
+- `OFFSET 1000000` makes Postgres read and discard a million rows. Keyset paging avoids it: `WHERE id < :lastSeenId ORDER BY id DESC LIMIT 20`.
+- `count(*)` is also slow on huge tables, so many APIs return only "is there a next page?".
+
+### 12.4 Common mistakes
+- Swapping `getTotalElements()` and `getTotalPages()`: it compiles, because `int` widens to `long`.
+- An endpoint with no limit. `/api/videos/all` is for learning only and should go before deployment.
+- Two methods with the same address: the app doesn't start (`Ambiguous mapping`).
+- Test code directly in the class body: actions such as `assertThat(...)` need a method, and `@Test` goes on that method.
+- Putting a service test in another class: the fakes are created in that class's `setup()`.

@@ -3,7 +3,7 @@
 Last updated: 2026-12-26
 
 ## Current phase
-Phase 2: steps 2.1 to 2.5 done (2.5 on 2026-12-27, 13 tests in total, a real video uploaded through Postman). Next: step 2.6 (validation and global exception handler). Sprint plan below takes priority until 17 Jan.
+Phase 2: steps 2.1 to 2.5 done (2.5 on 2026-12-27, 13 tests in total, a real video uploaded through Postman). 2.6 done and committed (15 tests). 2.7 done on 2026-12-27 (18 tests): get by id, paged list, `/all` (remove before deployment). 2.8 is covered by the Postman checks. Next: RabbitMQ. Sprint plan below takes priority until 17 Jan.
 
 ## Start here (next chat)
 1. Steps 2.1 and 2.2 are committed and pushed as `6818680` (checked 2026-12-24, real code included). Nothing to do.
@@ -11,7 +11,7 @@ Phase 2: steps 2.1 to 2.5 done (2.5 on 2026-12-27, 13 tests in total, a real vid
    - What would `VideoRepositoryTest` stop proving without `saveAndFlush` and `clear()`, and why?
    - Why Testcontainers instead of H2, and what would break on H2 in this project?
    - With 200 developers and thousands of test runs a day, what goes wrong with one shared test database, how does a container per run fix it, and what does it cost?
-3. Start step 2.6 (validation, `GlobalExceptionHandler` in `common/`). Still open from 2.3: cleanup of a half-written file when `store` fails partway.
+3. Start RabbitMQ: explain why a queue and the basic terms first, then add RabbitMQ to `docker-compose.yml`. Briefly revisit the three 2.7 tests when the user is fresh (they were pasted while tired). Still open from 2.3: cleanup of a half-written file when `store` fails partway.
 4. How the user wants to work (set 2026-12-26): the user types all code, Claude never edits code files. Go in small pieces: Claude shows one example, the user writes the next similar one, with less help each step. Explain code line by line in the order it runs. Tests in Arrange / Act / Assert, without lambdas or the Streams API. No wildcard imports. Whenever a design pattern is used, name it, say what problem it solves and how to say it in an interview, and include a `// Pattern: <name> - <why>` comment in the code given to the user. Explain every command (Docker, psql, Git, Maven, curl) piece by piece each time it is given, and explain code line by line, even if it was explained before: the user wants the repetition for revision. DTO names end in `DTO`.
 
 **Revisit list (not fully clear yet; bring each back briefly when the code uses it, don't drill it):**
@@ -104,11 +104,13 @@ Optional, only if ahead: MinIO, JaCoCo deep dive.
 - [x] **2.3** `StorageService` interface + `LocalDiskStorageService` (D6), `StorageProperties`, `StorageConfig`, `StorageException`. Tests: store and load, key outside root rejected, delete (3/3, 2026-12-26)
 - [x] **2.4** (2026-12-26) `VideoService` upload logic + Mockito unit tests. Handle the two-system consistency problem (file saved but DB insert fails → orphan file)
 - [x] **2.5** (2026-12-27) `VideoResponseDTO`, `VideoController` `POST /api/videos` (multipart) + `@WebMvcTest`
-- [ ] **2.6** Validation (empty file, type, size) + global exception handler in `common/`
-- [ ] **2.7** `GET /api/videos/{id}` status endpoint + tests
-- [ ] **2.8** Try the whole flow with curl / Postman
+- [x] **2.6** (2026-12-27) Validation (empty file, type, size) + global exception handler in `common/`
+- [x] **2.7** (2026-12-27) `GET /api/videos/{id}` status endpoint + tests
+- [x] **2.8** (2026-12-27, Postman) Try the whole flow with curl / Postman
 
 Schema note for 2.1: blueprint's `s3_bucket` + `s3_key` replaced by one `storage_key` (local disk first, D6); `user_id` left out until auth (Phase 8); timestamps are `TIMESTAMPTZ` mapped to `Instant`; `file_size_bytes BIGINT` (videos can exceed 2 GB; used for quotas, integrity check, API responses).
+
+For the login step (9-10 Jan), proposed 2026-12-27, to confirm: users see only their own videos. Add `user_id` to `videos`, filter list and get-by-id by the user from the token, and return 404 (not 403) for someone else's video. Sharing would be a later per-video option. Until then both GET APIs return everything.
 
 Open design question for later (transcripts/chunks): map `VideoChunk → Video` as `@ManyToOne(fetch = LAZY)` or store a plain `UUID videoId` (CONCEPT_NOTES §3.5).
 

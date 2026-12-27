@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
@@ -104,5 +106,25 @@ public class VideoServiceTest {
         assertThat(thrown).isNotNull();
         verifyNoInteractions(storageService, videoRepository);
     }
+
+    @Test
+    void getVideoThrowsWhenNotFound(){
+        //Arrange
+        UUID id= UUID.randomUUID();
+        when(videoRepository.findById(id)).thenReturn(Optional.empty());
+        VideoNotFoundException thrown =null;
+
+
+        //Act
+        try {
+            videoService.getVideo(id);
+        }catch(VideoNotFoundException e){
+            thrown = e;
+        }
+
+        //Assert
+        assertThat(thrown).isNotNull();
+    }
+
 
 }

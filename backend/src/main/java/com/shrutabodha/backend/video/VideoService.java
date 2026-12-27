@@ -1,10 +1,16 @@
 package com.shrutabodha.backend.video;
 
 import com.shrutabodha.backend.storage.StorageService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
-
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 @Service
 class VideoService {
@@ -40,6 +46,23 @@ class VideoService {
     private String extensionOf(String filename){
         int dot=filename.lastIndexOf('.');
         return filename.substring(dot+1).toLowerCase();
+    }
+
+    Video getVideo(UUID id){
+        Optional<Video> found=videoRepository.findById(id);
+        if(found.isEmpty()){
+            throw new VideoNotFoundException("Video not found with id:"+id);
+        }
+        return found.get();
+    }
+
+    List<Video> getAllVideos(){
+        return videoRepository.findAll();
+    }
+
+    Page<Video> getAllVideos(int page, int size){
+        Pageable pageable = PageRequest.of(page,size, Sort.by("id").descending());
+        return videoRepository.findAll(pageable);
     }
 
 }

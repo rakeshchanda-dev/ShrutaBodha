@@ -612,3 +612,23 @@ A: Add a layer only when it solves a problem you can name. Unused code and optio
 **Q: What is a guard clause?**
 A: A check at the top of a method that leaves early on bad input, so the main logic isn't nested and nothing needs undoing.
 *In this project:* `upload` checks for an empty file and a non-video before `store` runs. A *missing* file is already rejected by Spring with 400; an *empty* one (0 bytes) isn't, so we check it.
+
+**Q: How do you design a list endpoint?**
+A: Always paged, with a page number, a size with a maximum, a fixed sort order and the totals in the reply. Offset is `page × size`. An unlimited list works in testing and fails when the data grows.
+*In this project:* `GET /api/videos?page=0&size=20` uses `PageRequest.of(page, size, Sort.by("id").descending())`. UUID v7 IDs start with the time, so that's newest first. `VideoPageDTO` carries the videos, `totalVideos` and `totalPages`.
+*At scale:* a large offset is slow, because Postgres reads and discards the skipped rows. Keyset paging ("20 videos older than this ID") stays fast.
+📖 [Concept notes: Pagination](CONCEPT_NOTES.md#122-pagination)
+
+**Q: What is `Optional` and why does `findById` return it?**
+A: A box that holds a value or is empty. It makes "not found" visible in the type, so the caller has to deal with it instead of hitting a `NullPointerException`.
+*In this project:* `getVideo` checks `found.isEmpty()` and throws `VideoNotFoundException`, which becomes 404.
+
+**Q: `@PathVariable` vs `@RequestParam`?**
+A: `@PathVariable` reads part of the address and usually identifies one thing: `/api/videos/{id}`. `@RequestParam` reads `?name=value` or form data and usually filters or pages: `?page=0&size=20`.
+
+**Q: A user asks for someone else's video. 403 or 404?**
+A: 404. A 403 confirms that the video exists. Take the user's ID from the token, never from the request.
+*In this project:* planned for the login step. An empty list, on the other hand, is a normal 200 with `[]`.
+
+**Q: The service test and the controller test both cover "not found". Isn't that a duplicate?**
+A: No. The service test proves the exception is thrown. The controller test proves it becomes a 404. Remove the check in the service and only the first fails; remove the handler method and only the second fails.

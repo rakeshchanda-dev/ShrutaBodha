@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatException;
@@ -51,6 +52,19 @@ public class VideoControllerTest {
 
         //Assert
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void getVideoReturnsNotFoundForUnknownId(){
+        //Arrange
+        UUID id = UUID.randomUUID();
+        when(videoService.getVideo(id)).thenThrow(new VideoNotFoundException("Video not found"));
+
+        //Act
+        MvcTestResult result = mvc.get().uri("/api/videos/"+id).exchange();
+
+        //Assert
+        assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
     }
 
 }
