@@ -47,6 +47,7 @@ public class Video{
     @Column(nullable=false)
     private Instant updatedAt;
 
+    // Pattern: Static factory method - a new video always starts as UPLOADED
     public static Video uploaded(String originalFilename, String contentType,
                                  long fileSizeBytes, String storageKey){
         Video video=new Video();

@@ -12,6 +12,7 @@ class VideoService {
     private final VideoRepository videoRepository;
     private final StorageService storageService;
 
+    // Pattern: Dependency Injection - Spring passes these in, tests pass mocks
     VideoService(VideoRepository videoRepository,StorageService storageService){
         this.videoRepository=videoRepository;
         this.storageService=storageService;

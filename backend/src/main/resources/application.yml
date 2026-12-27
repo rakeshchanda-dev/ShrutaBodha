@@ -12,6 +12,11 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+  servlet:
+    multipart:
+      max-file-size: 500MB
+      max-request-size: 510MB
+
 management:
   endpoints:
     web:
@@ -22,4 +27,6 @@ management:
       show-details: always
 storage:
   root: ${user.home}/shrutabodha-storage
+
+
 

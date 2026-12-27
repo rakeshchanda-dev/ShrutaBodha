@@ -3,7 +3,7 @@
 Last updated: 2026-12-26
 
 ## Current phase
-Phase 2: steps 2.1 to 2.3 done (2.3 on 2026-12-26, 3/3 storage tests). Next: step 2.4 (`VideoService`). Sprint plan below takes priority until 17 Jan.
+Phase 2: steps 2.1 to 2.5 done (2.5 on 2026-12-27, 13 tests in total, a real video uploaded through Postman). Next: step 2.6 (validation and global exception handler). Sprint plan below takes priority until 17 Jan.
 
 ## Start here (next chat)
 1. Steps 2.1 and 2.2 are committed and pushed as `6818680` (checked 2026-12-24, real code included). Nothing to do.
@@ -11,8 +11,8 @@ Phase 2: steps 2.1 to 2.3 done (2.3 on 2026-12-26, 3/3 storage tests). Next: ste
    - What would `VideoRepositoryTest` stop proving without `saveAndFlush` and `clear()`, and why?
    - Why Testcontainers instead of H2, and what would break on H2 in this project?
    - With 200 developers and thousands of test runs a day, what goes wrong with one shared test database, how does a container per run fix it, and what does it cost?
-3. Start step 2.4 (`VideoService`). Include cleanup of a half-written file when `store` fails partway (left over from 2.3).
-4. How the user wants to work (set 2026-12-26): the user types all code, Claude never edits code files. Go in small pieces: Claude shows one example, the user writes the next similar one, with less help each step. Explain code line by line in the order it runs. Tests in Arrange / Act / Assert, without lambdas or the Streams API.
+3. Start step 2.6 (validation, `GlobalExceptionHandler` in `common/`). Still open from 2.3: cleanup of a half-written file when `store` fails partway.
+4. How the user wants to work (set 2026-12-26): the user types all code, Claude never edits code files. Go in small pieces: Claude shows one example, the user writes the next similar one, with less help each step. Explain code line by line in the order it runs. Tests in Arrange / Act / Assert, without lambdas or the Streams API. No wildcard imports. Whenever a design pattern is used, name it, say what problem it solves and how to say it in an interview, and include a `// Pattern: <name> - <why>` comment in the code given to the user. Explain every command (Docker, psql, Git, Maven, curl) piece by piece each time it is given, and explain code line by line, even if it was explained before: the user wants the repetition for revision. DTO names end in `DTO`.
 
 Update this section at the end of every chat, so a new chat only needs "continue".
 
@@ -97,8 +97,8 @@ Optional, only if ahead: MinIO, JaCoCo deep dive.
 - [x] **2.1** Flyway `V2__create_videos_table.sql`, `VideoStatus`, `Video` entity (UUID v7, static factory, `protected` no-arg constructor, no setters), `VideoTest`. App starts at schema v2, `validate` passes, `mvnw test` 4/4 green (2026-12-21). Bugs on the way: stray comma → `syntax error at or near "NOT"` (rolled back cleanly); `error_message` left `NOT NULL` (validate doesn't check nullability); `originalFileName` → `original_file_name` mismatch; fixed + `docker compose down -v`. Experiment: `storagePath` → compile error in the test first (Lombok getter renamed), then `missing column [storage_path]` when running the app. Also found commit `8707311` contained the deliberately broken `"pung"` assertion; fixed in the working copy.
 - [x] **2.2** `VideoRepository` (package-private `JpaRepository<Video, UUID>`) + `VideoRepositoryTest` (`@DataJpaTest`, `saveAndFlush` + `clear`, UUID v7, timestamps, status stored as text via native query). Testcontainers (D20): `spring-boot-testcontainers` + `testcontainers-postgresql`, shared `TestcontainersConfiguration`, also used by `contextLoads()`. `mvnw test` 6/6 (2026-12-24). Bugs on the way: merged assertion (`getOriginalFilename()` vs `1_000L`), repository left `public`.
 - [x] **2.3** `StorageService` interface + `LocalDiskStorageService` (D6), `StorageProperties`, `StorageConfig`, `StorageException`. Tests: store and load, key outside root rejected, delete (3/3, 2026-12-26)
-- [ ] **2.4** `VideoService` upload logic + Mockito unit tests. Handle the two-system consistency problem (file saved but DB insert fails → orphan file)
-- [ ] **2.5** `VideoController` `POST /api/videos` (multipart) + `@WebMvcTest`
+- [x] **2.4** (2026-12-26) `VideoService` upload logic + Mockito unit tests. Handle the two-system consistency problem (file saved but DB insert fails → orphan file)
+- [x] **2.5** (2026-12-27) `VideoResponseDTO`, `VideoController` `POST /api/videos` (multipart) + `@WebMvcTest`
 - [ ] **2.6** Validation (empty file, type, size) + global exception handler in `common/`
 - [ ] **2.7** `GET /api/videos/{id}` status endpoint + tests
 - [ ] **2.8** Try the whole flow with curl / Postman

@@ -166,6 +166,7 @@ From Phase 1 on, every feature ships with its tests (D16, rule 8c).
   3. **At scale:** what changes at millions of users or rows, when relevant
 - Keep it proportionate: a quick syntax or error question gets one line or nothing extra.
 - Say when a topic is rarely asked, so time isn't spent on it.
+- **Name the design pattern (set 2026-12-26):** whenever code uses one, say which it is, the problem it solves, what the code would look like without it, and how to say it in an interview. Say so when no pattern is involved rather than forcing one.
 - Add good questions to INTERVIEW_PREP.md (8a).
 - During the sprint (see PROGRESS.md), keep the interview part short so building stays on schedule.
 

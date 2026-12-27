@@ -14,6 +14,7 @@ Each note follows the same order: what it is → why it exists → how it works 
 7. [How a test run works](#7-how-a-test-run-works)
 8. [Checked and unchecked exceptions](#8-checked-and-unchecked-exceptions)
 9. [Storing files: StorageService and VideoService](#9-storing-files-storageservice-and-videoservice)
+10. [The upload API and patterns in use](#10-the-upload-api-and-patterns-in-use)
 
 ---
 
@@ -747,3 +748,53 @@ The file goes first because an orphan only wastes space, while a row without a f
 - Hard-coding `"video/mp4"` instead of passing `contentType` through.
 - Using the user's file name as the file's name on disk.
 - Passing `MultipartFile` into the service, which ties it to the web layer.
+
+---
+
+## 10. The upload API and patterns in use
+
+### 10.1 One request, step by step
+```
+POST /api/videos (multipart: file)
+  → Spring checks the size limit (413 if too big)
+  → finds VideoController.upload and fills MultipartFile file (400 if "file" is missing)
+  → videoService.upload(stream, name, type, size)
+  → VideoResponseDTO.from(video)
+  → 202 + JSON { id, originalFilename, status }
+```
+
+### 10.2 The annotations
+| Annotation | Job |
+|---|---|
+| `@RestController` | `@Controller` + `@ResponseBody`: returned objects become JSON |
+| `@RequestMapping("/api/videos")` | Address for the whole class |
+| `@PostMapping` | Handles POST |
+| `@ResponseStatus(HttpStatus.ACCEPTED)` | Reply with 202 |
+| `@RequestParam("file")` | The part named `file` |
+| `@RequestBody` (chat API, later) | JSON in, turned into an object |
+
+### 10.3 Patterns in use
+| Pattern | Code | Problem it solves |
+|---|---|---|
+| Strategy | `StorageService` | Swap disk for S3 without `if/else` in the caller |
+| Dependency Injection | constructors | Classes are given what they need, so tests can pass mocks |
+| Static factory method | `Video.uploaded`, `VideoResponseDTO.from` | Objects start in a correct state |
+| Repository | `VideoRepository` | Database code stays out of business logic |
+| DTO | `VideoResponseDTO` | The API doesn't expose the entity |
+| Proxy | behind `VideoRepository` | Spring supplies the code for an interface |
+
+### 10.4 Testing the web layer
+- `@WebMvcTest(VideoController.class)` starts only the web part. `VideoService` is a `@MockitoBean`: for this input, give this output.
+- It proves the address, the order of the four values, the status and the JSON. It doesn't prove that a file is saved.
+- A client sees a **status**, not a Java exception, so check `hasStatus(HttpStatus.BAD_REQUEST)`.
+- If one argument uses a matcher (`any`), all must (`eq`).
+- `thenThrow` with a checked exception fails if the method doesn't declare it.
+
+### 10.5 At scale
+Large files go straight from the client to object storage with a pre-signed URL. The API then handles only small JSON requests.
+
+### 10.6 Common mistakes
+- `servlet:` at the left edge of the YAML: the setting is ignored and uploads over 1 MB give 413.
+- Sending GET instead of POST: 405.
+- Returning the entity, which exposes `storageKey`.
+- Asserting only `isNotNull()` on a reply: it passes for any status.

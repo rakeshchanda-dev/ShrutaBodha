@@ -19,7 +19,8 @@ Each answer is short enough to say out loud in an interview. "In this project" n
 9. [Unit testing](#9-unit-testing)
 10. [Most-asked questions: follow-ups and at scale](#10-most-asked-questions-follow-ups-and-at-scale)
 11. [Design and file storage](#11-design-and-file-storage)
-12. Later sections (added as we reach them): more LLD and design patterns, Messaging (RabbitMQ), Security (Spring Security + JWT), System design (HLD), RAG and AI integration, Deployment and performance
+12. [Web layer and patterns in use](#12-web-layer-and-patterns-in-use)
+13. Later sections (added as we reach them): more LLD and design patterns, Messaging (RabbitMQ), Security (Spring Security + JWT), System design (HLD), RAG and AI integration, Deployment and performance
 
 **Priorities:** the revision notes page marks every question Must know, Good to know or Rarely asked. Section 10 covers the ones to prepare first.
 
@@ -541,3 +542,38 @@ A: The MIME type of the data, such as `video/mp4`. The browser sends it with the
 
 **Q: Tell me about a small bug that gave no error.**
 A: `store(content, extension)` was called twice in `VideoService.upload`. The first call read the stream to the end, so the second wrote an empty file that no row pointed to. Nothing failed. A stream can normally be read only once, and a mock test that checks `store` was called exactly once would catch it.
+
+---
+
+## 12. Web layer and patterns in use
+
+📖 Details for this section: [Concept notes: The upload API](CONCEPT_NOTES.md#10-the-upload-api-and-patterns-in-use)
+
+**Q: Which design patterns have you used so far?**
+A: Strategy (`StorageService`), Dependency Injection (constructors), static factory methods (`Video.uploaded`, `VideoResponseDTO.from`), Repository (`VideoRepository`), DTO (`VideoResponseDTO`) and Proxy (Spring builds the repository).
+*Trap:* a static factory method isn't the classic Factory Method pattern, where subclasses decide which object to create.
+
+**Q: What is a DTO, and why not return the entity?**
+A: A class that only carries data between two places. Returning the entity exposes internal fields and ties the API to the table, so renaming a field breaks clients.
+*In this project:* `VideoResponseDTO` sends `id`, `originalFilename` and `status`, and hides `storageKey` and `errorMessage`. It's a record: immutable and no boilerplate. `Video` stays a class because JPA entities can't be records.
+
+**Q: `@Controller` vs `@RestController`, and what does `@ResponseBody` do?**
+A: `@RestController` is `@Controller` plus `@ResponseBody`. `@ResponseBody` writes the returned object into the reply as JSON; without it, Spring treats a returned string as a page name. `@ResponseStatus` sets the status number, and `@RequestBody` turns incoming JSON into an object.
+
+**Q: What is `multipart/form-data`?**
+A: A request format with several parts, used for file uploads. Spring gives each file as a `MultipartFile` with its stream, name, type and size. Read it with `getInputStream()`; `getBytes()` loads the whole file into memory.
+*In this project:* the upload comes in as multipart and the reply goes out as JSON.
+
+**Q: 200, 201 or 202 for an upload?**
+A: 200 means finished, 201 means created and ready, 202 means received while work continues. Upload returns 202 because transcription runs in the background.
+
+**Q: Why start API addresses with `/api`?**
+A: It's a convention. It separates the API from web pages and lets security and routing use one rule, `/api/**`. Use plural nouns and let the HTTP method say the action: `POST /api/videos`. Add `/v1` when outside clients depend on it.
+
+**Q: An upload fails with 413. What do you check?**
+A: The size limits, `spring.servlet.multipart.max-file-size` (default 1 MB) and `max-request-size` (default 10 MB), and then any proxy in front.
+*In this project:* the limit was set but ignored, because `servlet:` was at the left edge of the YAML instead of under `spring:`.
+
+**Q: `@Mock` or `mock(...)` vs `@MockitoBean`?**
+A: `mock(...)` creates a fake you pass in yourself. `@MockitoBean` also puts it into the Spring context, so Spring can inject it.
+*In this project:* `VideoServiceTest` builds the service with `new`, so it uses `mock(...)`. In `VideoControllerTest`, Spring builds the controller, so it uses `@MockitoBean`.

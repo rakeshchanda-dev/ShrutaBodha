@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 
+// Pattern: Strategy (one implementation) - stores files on the local disk
 @Service
 class LocalDiskStorageService implements StorageService{
     private final Path root;
